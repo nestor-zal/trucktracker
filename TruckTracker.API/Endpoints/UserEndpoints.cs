@@ -1,0 +1,147 @@
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using TruckTracker.API.Security;
+using TruckTracker.Core.Entities;
+using TruckTracker.Data;
+using TruckTracker.Shared.Dtos.Users;
+using TruckTracker.Shared.Enums;
+
+namespace TruckTracker.API.Endpoints;
+
+public static class UserEndpoints
+{
+    public static void MapUserEndpoints(this WebApplication app)
+    {
+        var group = app.MapGroup("/users").RequireAuthorization(p => p.RequireRole("Admin"));
+
+        group.MapGet("/", List);
+        group.MapPost("/", Create);
+        group.MapPut("/{membershipId:int}/role", ChangeRole);
+        group.MapDelete("/{membershipId:int}", Remove);
+    }
+
+    private static async Task<IResult> List(ClaimsPrincipal principal, AppDbContext db)
+    {
+        var companyId = principal.GetCompanyId();
+
+        var members = await db.Memberships
+            .AsNoTracking()
+            .Include(m => m.User)
+            .Where(m => m.CompanyId == companyId)
+            .OrderBy(m => m.Id)
+            .ToListAsync();
+
+        return Results.Ok(members.Select(ToResponse));
+    }
+
+    private static async Task<IResult> Create(CreateUserRequest request, ClaimsPrincipal principal, AppDbContext db)
+    {
+        var companyId = principal.GetCompanyId();
+        var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+        var name = (request.FullName ?? string.Empty).Trim();
+
+        if (name.Length == 0 || !email.Contains('@') || !Enum.IsDefined(request.Role))
+            return Results.BadRequest(new { error = "Full name, a valid email and a valid role are required." });
+
+        // only the owner can create other Admins
+        if (request.Role == UserRole.Admin && !principal.IsOwner())
+            return Results.Forbid();
+
+        if (await db.Users.AnyAsync(u => u.Email == email))
+            return Results.Conflict(new { error = "Email is already registered." });
+
+        var token = InviteTokens.Generate();
+        var expiresAt = DateTime.UtcNow.AddDays(7);
+
+        var user = new User
+        {
+            FullName = name,
+            Email = email,
+            InviteTokenHash = InviteTokens.Hash(token),
+            InviteExpiresAt = expiresAt
+        };
+        var membership = new Membership { User = user, CompanyId = companyId, Role = request.Role, IsOwner = false };
+
+        db.Memberships.Add(membership);
+
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            return Results.Conflict(new { error = "Email is already registered." });
+        }
+
+        return Results.Created(
+            $"/users/{membership.Id}",
+            new InviteResponse(membership.Id, user.Id, user.Email, membership.Role, token, expiresAt));
+    }
+
+    private static async Task<IResult> ChangeRole(
+        int membershipId, UpdateUserRoleRequest request, ClaimsPrincipal principal, AppDbContext db)
+    {
+        var companyId = principal.GetCompanyId();
+
+        if (!Enum.IsDefined(request.Role))
+            return Results.BadRequest(new { error = "Invalid role." });
+
+        var membership = await db.Memberships
+            .Include(m => m.User)
+            .FirstOrDefaultAsync(m => m.Id == membershipId && m.CompanyId == companyId);
+
+        if (membership is null)
+            return Results.NotFound();
+
+        if (membership.IsOwner)
+            return Results.Conflict(new { error = "The owner's role can't be changed." });
+
+        if (membership.UserId == principal.GetUserId())
+            return Results.Conflict(new { error = "You can't change your own role." });
+
+        // granting or removing Admin is owner-only
+        if ((membership.Role == UserRole.Admin || request.Role == UserRole.Admin) && !principal.IsOwner())
+            return Results.Forbid();
+
+        membership.Role = request.Role;
+        await db.SaveChangesAsync();
+
+        return Results.Ok(ToResponse(membership));
+    }
+
+    private static async Task<IResult> Remove(int membershipId, ClaimsPrincipal principal, AppDbContext db)
+    {
+        var companyId = principal.GetCompanyId();
+
+        var membership = await db.Memberships
+            .Include(m => m.User)
+            .FirstOrDefaultAsync(m => m.Id == membershipId && m.CompanyId == companyId);
+
+        if (membership is null)
+            return Results.NotFound();
+
+        if (membership.IsOwner)
+            return Results.Conflict(new { error = "The owner can't be removed." });
+
+        if (membership.UserId == principal.GetUserId())
+            return Results.Conflict(new { error = "You can't remove yourself." });
+
+        if (membership.Role == UserRole.Admin && !principal.IsOwner())
+            return Results.Forbid();
+
+        db.Memberships.Remove(membership);
+
+        // a user with no other company is deleted too, which frees the email
+        var belongsElsewhere = await db.Memberships
+            .AnyAsync(m => m.UserId == membership.UserId && m.Id != membership.Id);
+        if (!belongsElsewhere)
+            db.Users.Remove(membership.User);
+
+        await db.SaveChangesAsync();
+
+        return Results.NoContent();
+    }
+
+    private static UserResponse ToResponse(Membership m) =>
+        new(m.Id, m.UserId, m.User.FullName, m.User.Email, m.Role, m.IsOwner, m.User.PasswordHash.Length == 0);
+}

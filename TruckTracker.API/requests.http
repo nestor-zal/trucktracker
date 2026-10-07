@@ -110,3 +110,85 @@ Content-Type: application/json
   "plateNumber": "BAD 001",
   "heightCm": -5
 }
+
+### Admin: create a dispatcher (expect 201 with inviteToken)
+POST {{host}}/users
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "fullName": "Dana Dispatcher",
+  "email": "dana@example.com",
+  "role": "Dispatcher"
+}
+
+> {%
+    client.global.set("inviteToken", response.body.inviteToken);
+    client.global.set("membershipId", response.body.membershipId);
+%}
+
+### Pending user tries to log in (expect 401)
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "dana@example.com",
+  "password": "password123"
+}
+
+### Accept invite (expect 200, role Dispatcher)
+POST {{host}}/auth/accept-invite
+Content-Type: application/json
+
+{
+  "token": "{{inviteToken}}",
+  "password": "password123"
+}
+
+> {% client.global.set("token3", response.body.token); %}
+
+### Accept the same invite again (expect 400)
+POST {{host}}/auth/accept-invite
+Content-Type: application/json
+
+{
+  "token": "{{inviteToken}}",
+  "password": "password123"
+}
+
+### Dispatcher: list users (expect 403)
+GET {{host}}/users
+Authorization: Bearer {{token3}}
+
+### Dispatcher: create a truck (expect 201)
+POST {{host}}/trucks
+Authorization: Bearer {{token3}}
+Content-Type: application/json
+
+{ "plateNumber": "DSP 001" }
+
+### Dispatcher: delete a truck (expect 403)
+DELETE {{host}}/trucks/1
+Authorization: Bearer {{token3}}
+
+### Admin: list users (expect 200, 2 members)
+GET {{host}}/users
+Authorization: Bearer {{token}}
+
+### Admin: change dispatcher to driver (expect 200)
+PUT {{host}}/users/{{membershipId}}/role
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "role": "Driver" }
+
+### Admin: change the owner's role (expect 409)
+PUT {{host}}/users/1/role
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "role": "Dispatcher" }
+
+### Admin: remove the driver (expect 204)
+DELETE {{host}}/users/{{membershipId}}
+Authorization: Bearer {{token}}

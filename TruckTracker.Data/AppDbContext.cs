@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<User>(entity =>
         {
             entity.HasIndex(u => u.Email).IsUnique();
+            entity.HasIndex(u => u.InviteTokenHash).IsUnique();
         });
 
         modelBuilder.Entity<Membership>(entity =>
@@ -37,7 +38,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(t => t.Vin).HasMaxLength(17);
             entity.HasIndex(t => new { t.CompanyId, t.PlateNumber }).IsUnique();
 
-            // custom fields stored as jsonb
             entity.Property(t => t.CustomFields)
                 .HasConversion(
                     v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),

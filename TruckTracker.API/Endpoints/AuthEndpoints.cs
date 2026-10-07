@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using TruckTracker.API.Security;
 using TruckTracker.Core.Entities;
 using TruckTracker.Core.Security;
 using TruckTracker.Data;
@@ -16,6 +17,7 @@ public static class AuthEndpoints
 
         group.MapPost("/register", Register);
         group.MapPost("/login", Login);
+        group.MapPost("/accept-invite", AcceptInvite);
         group.MapPost("/switch-company", SwitchCompany).RequireAuthorization();
         group.MapGet("/me", Me).RequireAuthorization();
     }
@@ -27,7 +29,7 @@ public static class AuthEndpoints
         ITokenService tokens)
     {
         var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
-        
+
         if (string.IsNullOrWhiteSpace(request.CompanyName) ||
             string.IsNullOrWhiteSpace(request.FullName) ||
             !email.Contains('@') ||
@@ -74,13 +76,47 @@ public static class AuthEndpoints
             .Include(u => u.Memberships)
             .FirstOrDefaultAsync(u => u.Email == email);
 
-        if (user is null || string.IsNullOrEmpty(request.Password) || !hasher.Verify(request.Password, user.PasswordHash))
+        // string.IsNullOrEmpty(user.PasswordHash) covers users who haven't accepted their invite
+        if (user is null ||
+            string.IsNullOrEmpty(request.Password) ||
+            string.IsNullOrEmpty(user.PasswordHash) ||
+            !hasher.Verify(request.Password, user.PasswordHash))
             return Results.Unauthorized();
 
         var membership = user.Memberships.OrderBy(m => m.Id).FirstOrDefault();
         if (membership is null)
             return Results.Unauthorized();
 
+        return Results.Ok(ToResponse(user, membership, tokens.CreateToken(user, membership)));
+    }
+
+    private static async Task<IResult> AcceptInvite(
+        AcceptInviteRequest request,
+        AppDbContext db,
+        IPasswordHasher hasher,
+        ITokenService tokens)
+    {
+        if (string.IsNullOrWhiteSpace(request.Token) ||
+            string.IsNullOrEmpty(request.Password) || request.Password.Length < 8)
+        {
+            return Results.BadRequest(new { error = "A token and a password of at least 8 characters are required." });
+        }
+
+        var hash = InviteTokens.Hash(request.Token.Trim());
+
+        var user = await db.Users
+            .Include(u => u.Memberships)
+            .FirstOrDefaultAsync(u => u.InviteTokenHash == hash);
+
+        if (user is null || user.InviteExpiresAt is null || user.InviteExpiresAt < DateTime.UtcNow)
+            return Results.BadRequest(new { error = "Invite is invalid or expired." });
+
+        user.PasswordHash = hasher.Hash(request.Password);
+        user.InviteTokenHash = null;
+        user.InviteExpiresAt = null;
+        await db.SaveChangesAsync();
+
+        var membership = user.Memberships.OrderBy(m => m.Id).First();
         return Results.Ok(ToResponse(user, membership, tokens.CreateToken(user, membership)));
     }
 

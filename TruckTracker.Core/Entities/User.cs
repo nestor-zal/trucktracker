@@ -1,6 +1,6 @@
 using TruckTracker.Shared.Enums;
 
-namespace TruckTracker.Data.Entities;
+namespace TruckTracker.Core.Entities;
 
 public class User
 {

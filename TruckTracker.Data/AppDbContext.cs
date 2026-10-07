@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using TruckTracker.Data.Entities;
+using TruckTracker.Core.Entities;
 
 namespace TruckTracker.Data;
 

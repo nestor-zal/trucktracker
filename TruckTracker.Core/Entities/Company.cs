@@ -1,4 +1,4 @@
-namespace TruckTracker.Data.Entities;
+namespace TruckTracker.Core.Entities;
 
 public class Company
 {

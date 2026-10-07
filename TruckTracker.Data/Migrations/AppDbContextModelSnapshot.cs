@@ -22,7 +22,7 @@ namespace TruckTracker.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("TruckTracker.Data.Entities.Company", b =>
+            modelBuilder.Entity("TruckTracker.Core.Entities.Company", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -42,7 +42,7 @@ namespace TruckTracker.Data.Migrations
                     b.ToTable("Companies");
                 });
 
-            modelBuilder.Entity("TruckTracker.Data.Entities.User", b =>
+            modelBuilder.Entity("TruckTracker.Core.Entities.User", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -82,9 +82,9 @@ namespace TruckTracker.Data.Migrations
                     b.ToTable("Users");
                 });
 
-            modelBuilder.Entity("TruckTracker.Data.Entities.User", b =>
+            modelBuilder.Entity("TruckTracker.Core.Entities.User", b =>
                 {
-                    b.HasOne("TruckTracker.Data.Entities.Company", "Company")
+                    b.HasOne("TruckTracker.Core.Entities.Company", "Company")
                         .WithMany("Users")
                         .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -93,7 +93,7 @@ namespace TruckTracker.Data.Migrations
                     b.Navigation("Company");
                 });
 
-            modelBuilder.Entity("TruckTracker.Data.Entities.Company", b =>
+            modelBuilder.Entity("TruckTracker.Core.Entities.Company", b =>
                 {
                     b.Navigation("Users");
                 });

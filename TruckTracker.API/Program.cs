@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using TruckTracker.Core.Security;
 using TruckTracker.Data;
+using TruckTracker.Data.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -7,9 +9,10 @@ var builder = WebApplication.CreateBuilder(args);
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
-// added
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+builder.Services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
 
 var app = builder.Build();
 

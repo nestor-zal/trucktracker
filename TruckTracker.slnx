@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="TruckTracker.AI/TruckTracker.AI.csproj" />
+  <Project Path="TruckTracker.API/TruckTracker.API.csproj" />
+  <Project Path="TruckTracker.Core/TruckTracker.Core.csproj" />
+  <Project Path="TruckTracker.Data/TruckTracker.Data.csproj" />
+  <Project Path="TruckTracker.Shared/TruckTracker.Shared.csproj" />
+</Solution>

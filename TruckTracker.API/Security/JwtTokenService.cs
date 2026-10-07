@@ -23,7 +23,8 @@ public class JwtTokenService(IConfiguration config) : ITokenService
                 new Claim("email", user.Email),
                 new Claim("name", user.FullName),
                 new Claim("role", membership.Role.ToString()),
-                new Claim("companyId", membership.CompanyId.ToString())
+                new Claim("companyId", membership.CompanyId.ToString()),
+                new Claim("isOwner", membership.IsOwner ? "true" : "false")
             ]),
             Expires = expiresAt,
             Issuer = config["Jwt:Issuer"],

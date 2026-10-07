@@ -13,4 +13,5 @@ public class Membership
     public Company Company { get; set; } = null!;
 
     public UserRole Role { get; set; }
+    public bool IsOwner { get; set; }
 }

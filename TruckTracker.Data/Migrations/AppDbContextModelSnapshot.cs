@@ -53,6 +53,9 @@ namespace TruckTracker.Data.Migrations
                     b.Property<int>("CompanyId")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("IsOwner")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasColumnType("text");
@@ -62,7 +65,9 @@ namespace TruckTracker.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CompanyId");
+                    b.HasIndex("CompanyId")
+                        .IsUnique()
+                        .HasFilter("\"IsOwner\" = true");
 
                     b.HasIndex("UserId", "CompanyId")
                         .IsUnique();

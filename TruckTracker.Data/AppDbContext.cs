@@ -21,6 +21,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             entity.Property(m => m.Role).HasConversion<string>();
             entity.HasIndex(m => new { m.UserId, m.CompanyId }).IsUnique();
+
+            // at most one owner per company
+            entity.HasIndex(m => m.CompanyId)
+                .IsUnique()
+                .HasFilter("\"IsOwner\" = true");
         });
 
         modelBuilder.Entity<Truck>(entity =>

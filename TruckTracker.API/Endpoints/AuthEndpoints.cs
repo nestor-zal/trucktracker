@@ -46,7 +46,7 @@ public static class AuthEndpoints
             PasswordHash = hasher.Hash(request.Password)
         };
         var company = new Company { Name = request.CompanyName.Trim() };
-        var membership = new Membership { User = user, Company = company, Role = UserRole.Admin };
+        var membership = new Membership { User = user, Company = company, Role = UserRole.Admin, IsOwner = true };
 
         db.Memberships.Add(membership); // also inserts the user and company through the navigation properties
 

@@ -1,7 +1,8 @@
 using System.Text;                                         
 using Microsoft.AspNetCore.Authentication.JwtBearer;       
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;                       
+using Microsoft.IdentityModel.Tokens;
+using TruckTracker.API.Endpoints;
 using TruckTracker.API.Security;                           
 using TruckTracker.Core.Security;
 using TruckTracker.Data;
@@ -55,6 +56,8 @@ app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapAuthEndpoints();
 
 var summaries = new[]
 {

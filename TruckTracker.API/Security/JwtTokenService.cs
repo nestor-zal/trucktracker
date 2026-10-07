@@ -9,7 +9,7 @@ namespace TruckTracker.API.Security;
 
 public class JwtTokenService(IConfiguration config) : ITokenService
 {
-    public TokenResult CreateToken(User user)
+    public TokenResult CreateToken(User user, Membership membership)
     {
         var key = config["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is not configured.");
         var expiryMinutes = config.GetValue("Jwt:ExpiryMinutes", 60);
@@ -22,8 +22,8 @@ public class JwtTokenService(IConfiguration config) : ITokenService
                 new Claim("sub", user.Id.ToString()),
                 new Claim("email", user.Email),
                 new Claim("name", user.FullName),
-                new Claim("role", user.Role.ToString()),
-                new Claim("companyId", user.CompanyId.ToString())
+                new Claim("role", membership.Role.ToString()),
+                new Claim("companyId", membership.CompanyId.ToString())
             ]),
             Expires = expiresAt,
             Issuer = config["Jwt:Issuer"],

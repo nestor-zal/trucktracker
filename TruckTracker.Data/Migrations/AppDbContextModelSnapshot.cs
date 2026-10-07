@@ -42,7 +42,7 @@ namespace TruckTracker.Data.Migrations
                     b.ToTable("Companies");
                 });
 
-            modelBuilder.Entity("TruckTracker.Core.Entities.User", b =>
+            modelBuilder.Entity("TruckTracker.Core.Entities.Membership", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -52,6 +52,31 @@ namespace TruckTracker.Data.Migrations
 
                     b.Property<int>("CompanyId")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("UserId", "CompanyId")
+                        .IsUnique();
+
+                    b.ToTable("Memberships");
+                });
+
+            modelBuilder.Entity("TruckTracker.Core.Entities.User", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -68,13 +93,7 @@ namespace TruckTracker.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<string>("Role")
-                        .IsRequired()
-                        .HasColumnType("text");
-
                     b.HasKey("Id");
-
-                    b.HasIndex("CompanyId");
 
                     b.HasIndex("Email")
                         .IsUnique();
@@ -82,20 +101,33 @@ namespace TruckTracker.Data.Migrations
                     b.ToTable("Users");
                 });
 
-            modelBuilder.Entity("TruckTracker.Core.Entities.User", b =>
+            modelBuilder.Entity("TruckTracker.Core.Entities.Membership", b =>
                 {
                     b.HasOne("TruckTracker.Core.Entities.Company", "Company")
-                        .WithMany("Users")
+                        .WithMany("Memberships")
                         .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("TruckTracker.Core.Entities.User", "User")
+                        .WithMany("Memberships")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.Navigation("Company");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("TruckTracker.Core.Entities.Company", b =>
                 {
-                    b.Navigation("Users");
+                    b.Navigation("Memberships");
+                });
+
+            modelBuilder.Entity("TruckTracker.Core.Entities.User", b =>
+                {
+                    b.Navigation("Memberships");
                 });
 #pragma warning restore 612, 618
         }

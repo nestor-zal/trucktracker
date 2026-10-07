@@ -6,5 +6,5 @@ public record TokenResult(string Token, DateTime ExpiresAt);
 
 public interface ITokenService
 {
-    TokenResult CreateToken(User user);
+    TokenResult CreateToken(User user, Membership membership);
 }

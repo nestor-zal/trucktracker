@@ -7,13 +7,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 {
     public DbSet<Company> Companies => Set<Company>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<Membership> Memberships => Set<Membership>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(entity =>
         {
             entity.HasIndex(u => u.Email).IsUnique();
-            entity.Property(u => u.Role).HasConversion<string>();
+        });
+
+        modelBuilder.Entity<Membership>(entity =>
+        {
+            entity.Property(m => m.Role).HasConversion<string>();
+            entity.HasIndex(m => new { m.UserId, m.CompanyId }).IsUnique();
         });
     }
 }

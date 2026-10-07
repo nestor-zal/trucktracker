@@ -8,6 +8,10 @@ public class Truck
     public string PlateNumber { get; set; } = string.Empty;
     public string? Vin { get; set; }
     public int? CapacityKg { get; set; }
+    public int? HeightCm { get; set; }
+    public int? LengthCm { get; set; }
+    public int? WidthCm { get; set; }
+    public Dictionary<string, string> CustomFields { get; set; } = new();
     public TruckStatus Status { get; set; } = TruckStatus.Available;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

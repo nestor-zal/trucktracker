@@ -70,3 +70,43 @@ Authorization: Bearer {{token2}}
 ### Second user: get the first company's truck (expect 404)
 GET {{host}}/trucks/1
 Authorization: Bearer {{token2}}
+
+### Create truck with dimensions
+POST {{host}}/trucks
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "plateNumber": "xyz 789",
+  "vin": "2FTRX18W1XCA12345",
+  "capacityKg": 6000,
+  "heightCm": 274,
+  "lengthCm": 457,
+  "widthCm": 244,
+  "customFields": {
+    "liftgate": "yes",
+    "doorType": "roll-up"
+  }
+}
+
+### Update truck 1 (plain, no dimensions)
+PUT {{host}}/trucks/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "plateNumber": "ABC 123",
+  "capacityKg": 20000,
+  "heightCm": 380,
+  "customFields": { "reefer": "no" }
+}
+
+### Invalid: negative height (expect 400)
+POST {{host}}/trucks
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "plateNumber": "BAD 001",
+  "heightCm": -5
+}

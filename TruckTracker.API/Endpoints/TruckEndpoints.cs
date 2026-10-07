@@ -49,20 +49,15 @@ public static class TruckEndpoints
         var companyId = principal.GetCompanyId();
         var plate = Normalize(request.PlateNumber);
 
-        if (plate.Length == 0)
-            return Results.BadRequest(new { error = "Plate number is required." });
+        var error = Validate(request, plate);
+        if (error is not null)
+            return Results.BadRequest(new { error });
 
         if (await db.Trucks.AnyAsync(t => t.CompanyId == companyId && t.PlateNumber == plate))
             return Results.Conflict(new { error = "A truck with this plate number already exists." });
 
-        var truck = new Truck
-        {
-            CompanyId = companyId,
-            PlateNumber = plate,
-            Vin = string.IsNullOrWhiteSpace(request.Vin) ? null : request.Vin.Trim().ToUpperInvariant(),
-            CapacityKg = request.CapacityKg,
-            Status = request.Status
-        };
+        var truck = new Truck { CompanyId = companyId };
+        Apply(truck, request, plate);
 
         db.Trucks.Add(truck);
 
@@ -83,8 +78,9 @@ public static class TruckEndpoints
         var companyId = principal.GetCompanyId();
         var plate = Normalize(request.PlateNumber);
 
-        if (plate.Length == 0)
-            return Results.BadRequest(new { error = "Plate number is required." });
+        var error = Validate(request, plate);
+        if (error is not null)
+            return Results.BadRequest(new { error });
 
         var truck = await db.Trucks.FirstOrDefaultAsync(t => t.Id == id && t.CompanyId == companyId);
         if (truck is null)
@@ -93,10 +89,7 @@ public static class TruckEndpoints
         if (await db.Trucks.AnyAsync(t => t.CompanyId == companyId && t.PlateNumber == plate && t.Id != id))
             return Results.Conflict(new { error = "A truck with this plate number already exists." });
 
-        truck.PlateNumber = plate;
-        truck.Vin = string.IsNullOrWhiteSpace(request.Vin) ? null : request.Vin.Trim().ToUpperInvariant();
-        truck.CapacityKg = request.CapacityKg;
-        truck.Status = request.Status;
+        Apply(truck, request, plate);
 
         try
         {
@@ -124,8 +117,46 @@ public static class TruckEndpoints
         return Results.NoContent();
     }
 
+    private static string? Validate(TruckRequest r, string plate)
+    {
+        if (plate.Length == 0)
+            return "Plate number is required.";
+
+        if (r.CapacityKg is <= 0 || r.HeightCm is <= 0 || r.LengthCm is <= 0 || r.WidthCm is <= 0)
+            return "Capacity and dimensions must be greater than zero.";
+
+        if (r.CustomFields is not null)
+        {
+            if (r.CustomFields.Count > 20)
+                return "A truck can have at most 20 custom fields.";
+
+            foreach (var (key, value) in r.CustomFields)
+            {
+                if (string.IsNullOrWhiteSpace(key) || key.Trim().Length > 50)
+                    return "Custom field names must be 1 to 50 characters.";
+                if ((value ?? string.Empty).Length > 200)
+                    return "Custom field values can be at most 200 characters.";
+            }
+        }
+
+        return null;
+    }
+
+    private static void Apply(Truck truck, TruckRequest request, string plate)
+    {
+        truck.PlateNumber = plate;
+        truck.Vin = string.IsNullOrWhiteSpace(request.Vin) ? null : request.Vin.Trim().ToUpperInvariant();
+        truck.CapacityKg = request.CapacityKg;
+        truck.HeightCm = request.HeightCm;
+        truck.LengthCm = request.LengthCm;
+        truck.WidthCm = request.WidthCm;
+        truck.Status = request.Status;
+        truck.CustomFields = (request.CustomFields ?? new Dictionary<string, string>())
+            .ToDictionary(kv => kv.Key.Trim(), kv => (kv.Value ?? string.Empty).Trim());
+    }
+
     private static string Normalize(string? plate) => (plate ?? string.Empty).Trim().ToUpperInvariant();
 
     private static TruckResponse ToResponse(Truck t) =>
-        new(t.Id, t.PlateNumber, t.Vin, t.CapacityKg, t.Status);
+        new(t.Id, t.PlateNumber, t.Vin, t.CapacityKg, t.HeightCm, t.LengthCm, t.WidthCm, t.CustomFields, t.Status);
 }

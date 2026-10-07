@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using TruckTracker.Core.Entities;
 
 namespace TruckTracker.Data;
@@ -34,6 +36,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(t => t.PlateNumber).HasMaxLength(20);
             entity.Property(t => t.Vin).HasMaxLength(17);
             entity.HasIndex(t => new { t.CompanyId, t.PlateNumber }).IsUnique();
+
+            // custom fields stored as jsonb
+            entity.Property(t => t.CustomFields)
+                .HasConversion(
+                    v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                    v => JsonSerializer.Deserialize<Dictionary<string, string>>(v, (JsonSerializerOptions?)null)
+                         ?? new Dictionary<string, string>())
+                .HasColumnType("jsonb")
+                .HasDefaultValueSql("'{}'::jsonb")
+                .Metadata.SetValueComparer(new ValueComparer<Dictionary<string, string>>(
+                    (a, b) => JsonSerializer.Serialize(a, (JsonSerializerOptions?)null) == JsonSerializer.Serialize(b, (JsonSerializerOptions?)null),
+                    v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null).GetHashCode(),
+                    v => new Dictionary<string, string>(v)));
         });
     }
 }

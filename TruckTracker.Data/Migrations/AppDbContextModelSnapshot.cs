@@ -92,6 +92,18 @@ namespace TruckTracker.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("CustomFields")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<int?>("HeightCm")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("LengthCm")
+                        .HasColumnType("integer");
+
                     b.Property<string>("PlateNumber")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -104,6 +116,9 @@ namespace TruckTracker.Data.Migrations
                     b.Property<string>("Vin")
                         .HasMaxLength(17)
                         .HasColumnType("character varying(17)");
+
+                    b.Property<int?>("WidthCm")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 

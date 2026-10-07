@@ -7,4 +7,8 @@ public record TruckResponse(
     string PlateNumber,
     string? Vin,
     int? CapacityKg,
+    int? HeightCm,
+    int? LengthCm,
+    int? WidthCm,
+    Dictionary<string, string> CustomFields,
     TruckStatus Status);

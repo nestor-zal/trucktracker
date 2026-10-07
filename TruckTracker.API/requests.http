@@ -192,3 +192,75 @@ Content-Type: application/json
 ### Admin: remove the driver (expect 204)
 DELETE {{host}}/users/{{membershipId}}
 Authorization: Bearer {{token}}
+
+######
+######
+### Owner: invite a driver
+POST {{host}}/users
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "fullName": "Drew Driver", "email": "drew@example.com", "role": "Driver" }
+
+> {% client.global.set("driverInvite", response.body.inviteToken); %}
+
+### Driver: accept invite
+POST {{host}}/auth/accept-invite
+Content-Type: application/json
+
+{ "token": "{{driverInvite}}", "password": "password123" }
+
+> {% client.global.set("tokenDriver", response.body.token); %}
+
+### Owner: invite a second admin
+POST {{host}}/users
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "fullName": "Alex Admin", "email": "alex@example.com", "role": "Admin" }
+
+> {% client.global.set("adminInvite", response.body.inviteToken); %}
+
+### Second admin: accept invite
+POST {{host}}/auth/accept-invite
+Content-Type: application/json
+
+{ "token": "{{adminInvite}}", "password": "password123" }
+
+> {% client.global.set("tokenAdmin2", response.body.token); %}
+
+### Driver: who am I (expect role Driver)
+GET {{host}}/auth/me
+Authorization: Bearer {{tokenDriver}}
+
+### Driver: create truck (expect 403)
+POST {{host}}/trucks
+Authorization: Bearer {{tokenDriver}}
+Content-Type: application/json
+
+{ "plateNumber": "DRV 001" }
+
+### Driver: list users (expect 403)
+GET {{host}}/users
+Authorization: Bearer {{tokenDriver}}
+
+### Second admin: create an admin (expect 403, owner only)
+POST {{host}}/users
+Authorization: Bearer {{tokenAdmin2}}
+Content-Type: application/json
+
+{ "fullName": "Nope", "email": "nope@example.com", "role": "Admin" }
+
+### Second admin: create a driver (expect 201)
+POST {{host}}/users
+Authorization: Bearer {{tokenAdmin2}}
+Content-Type: application/json
+
+{ "fullName": "Eli Driver", "email": "eli@example.com", "role": "Driver" }
+
+### Second admin: delete the owner (expect 409)
+DELETE {{host}}/users/1
+Authorization: Bearer {{tokenAdmin2}}
+
+### No token (expect 401)
+GET {{host}}/trucks

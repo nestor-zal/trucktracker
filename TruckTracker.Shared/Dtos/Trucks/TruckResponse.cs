@@ -1,0 +1,10 @@
+using TruckTracker.Shared.Enums;
+
+namespace TruckTracker.Shared.Dtos.Trucks;
+
+public record TruckResponse(
+    int Id,
+    string PlateNumber,
+    string? Vin,
+    int? CapacityKg,
+    TruckStatus Status);

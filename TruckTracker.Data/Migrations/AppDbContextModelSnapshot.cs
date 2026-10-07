@@ -70,6 +70,44 @@ namespace TruckTracker.Data.Migrations
                     b.ToTable("Memberships");
                 });
 
+            modelBuilder.Entity("TruckTracker.Core.Entities.Truck", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("CapacityKg")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PlateNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Vin")
+                        .HasMaxLength(17)
+                        .HasColumnType("character varying(17)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "PlateNumber")
+                        .IsUnique();
+
+                    b.ToTable("Trucks");
+                });
+
             modelBuilder.Entity("TruckTracker.Core.Entities.User", b =>
                 {
                     b.Property<int>("Id")
@@ -118,6 +156,17 @@ namespace TruckTracker.Data.Migrations
                     b.Navigation("Company");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("TruckTracker.Core.Entities.Truck", b =>
+                {
+                    b.HasOne("TruckTracker.Core.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Company");
                 });
 
             modelBuilder.Entity("TruckTracker.Core.Entities.Company", b =>

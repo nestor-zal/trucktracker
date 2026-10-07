@@ -8,6 +8,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Company> Companies => Set<Company>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Membership> Memberships => Set<Membership>();
+    public DbSet<Truck> Trucks => Set<Truck>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -20,6 +21,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             entity.Property(m => m.Role).HasConversion<string>();
             entity.HasIndex(m => new { m.UserId, m.CompanyId }).IsUnique();
+        });
+
+        modelBuilder.Entity<Truck>(entity =>
+        {
+            entity.Property(t => t.Status).HasConversion<string>();
+            entity.Property(t => t.PlateNumber).HasMaxLength(20);
+            entity.Property(t => t.Vin).HasMaxLength(17);
+            entity.HasIndex(t => new { t.CompanyId, t.PlateNumber }).IsUnique();
         });
     }
 }

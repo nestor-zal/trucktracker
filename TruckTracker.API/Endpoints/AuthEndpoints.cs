@@ -27,11 +27,11 @@ public static class AuthEndpoints
         ITokenService tokens)
     {
         var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
-
+        
         if (string.IsNullOrWhiteSpace(request.CompanyName) ||
             string.IsNullOrWhiteSpace(request.FullName) ||
             !email.Contains('@') ||
-            request.Password is null || request.Password.Length < 8)
+            string.IsNullOrEmpty(request.Password) || request.Password.Length < 8)
         {
             return Results.BadRequest(new { error = "Company name, full name, a valid email and a password of at least 8 characters are required." });
         }

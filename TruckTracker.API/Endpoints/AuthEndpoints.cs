@@ -110,7 +110,8 @@ public static class AuthEndpoints
             email = principal.FindFirstValue("email"),
             name = principal.FindFirstValue("name"),
             role = principal.FindFirstValue("role"),
-            companyId = principal.FindFirstValue("companyId")
+            companyId = principal.FindFirstValue("companyId"),
+            isOwner = principal.FindFirstValue("isOwner")
         });
 
     private static AuthResponse ToResponse(User user, Membership membership, TokenResult token) =>

@@ -40,3 +40,33 @@ Content-Type: application/json
 ### List trucks
 GET {{host}}/trucks
 Authorization: Bearer {{token}}
+
+### Register second user
+POST {{host}}/auth/register
+Content-Type: application/json
+
+{
+  "companyName": "Beta Logistics",
+  "fullName": "Second User",
+  "email": "second@example.com",
+  "password": "password123"
+}
+
+### Login second user (saves token2)
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "second@example.com",
+  "password": "password123"
+}
+
+> {% client.global.set("token2", response.body.token); %}
+
+### Second user: list trucks (expect an empty list)
+GET {{host}}/trucks
+Authorization: Bearer {{token2}}
+
+### Second user: get the first company's truck (expect 404)
+GET {{host}}/trucks/1
+Authorization: Bearer {{token2}}

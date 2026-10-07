@@ -1,7 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\TruckTracker.Data\TruckTracker.Data.csproj" />
     <ProjectReference Include="..\TruckTracker.Shared\TruckTracker.Shared.csproj" />
   </ItemGroup>
 

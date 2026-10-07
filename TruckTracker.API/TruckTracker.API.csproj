@@ -19,6 +19,7 @@
     <ProjectReference Include="..\TruckTracker.Core\TruckTracker.Core.csproj" />
     <ProjectReference Include="..\TruckTracker.Shared\TruckTracker.Shared.csproj" />
     <ProjectReference Include="..\TruckTracker.AI\TruckTracker.AI.csproj" />
+    <ProjectReference Include="..\TruckTracker.Data\TruckTracker.Data.csproj" />
   </ItemGroup>
 
 </Project>

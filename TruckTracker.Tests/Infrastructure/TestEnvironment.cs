@@ -19,11 +19,14 @@ internal static class TestEnvironment
         Set("Jwt__Key", "TruckTracker-integration-tests-only-signing-key-0123456789");
         Set("Jwt__Issuer", "TruckTracker.Tests");
         Set("Jwt__Audience", "TruckTracker.Tests.Users");
-        Set("Jwt__ExpiryMinutes", "60");
+        // the default lifetimes apply: 15 minutes for access tokens, 30 days for refresh tokens.
+        // No grace window, so using a refresh token twice is always treated as reuse.
+        Set("Jwt__RefreshReuseGraceSeconds", "0");
 
         // all tests share one IP address, so the per-IP limit is switched off. The per-email login limit
         // stays at its default (10 attempts), and AuthHardeningTests checks it.
         Set("RateLimiting__AuthRequestsPerMinute", "100000");
+        Set("RateLimiting__RefreshRequestsPerMinute", "100000");
     }
 
     private static void Set(string name, string value) => Environment.SetEnvironmentVariable(name, value);

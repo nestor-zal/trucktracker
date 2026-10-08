@@ -446,3 +446,50 @@ Content-Type: application/json
 
 ### Still protected: no token (401)
 GET {{host}}/deliveries
+
+
+#####
+##### Refresh tokens
+#####
+### Login and keep the refresh token (200)
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "email": "nestor@example.com", "password": "password123" }
+
+> {% client.global.set("refreshToken", response.body.refreshToken); %}
+
+### Refresh (200, a new access token and a new refresh token)
+POST {{host}}/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshToken}}" }
+
+> {%
+    client.global.set("newRefreshToken", response.body.refreshToken);
+    client.global.set("token", response.body.token);
+%}
+
+### Refresh with the old token again (401, a token works only once)
+POST {{host}}/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshToken}}" }
+
+### Logout (204)
+POST {{host}}/auth/logout
+Content-Type: application/json
+
+{ "refreshToken": "{{newRefreshToken}}" }
+
+### Refresh after logout (401)
+POST {{host}}/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{newRefreshToken}}" }
+
+### Refresh with no token (400)
+POST {{host}}/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "" }

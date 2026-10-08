@@ -136,7 +136,8 @@ public static class UserEndpoints
         return Results.Ok(ToResponse(membership));
     }
 
-    private static async Task<IResult> Remove(int membershipId, ClaimsPrincipal principal, AppDbContext db)
+    private static async Task<IResult> Remove(
+        int membershipId, ClaimsPrincipal principal, AppDbContext db, RefreshTokenService refreshTokens)
     {
         var companyId = principal.GetCompanyId();
 
@@ -181,6 +182,9 @@ public static class UserEndpoints
         {
             // keep the row so history still points to a person
             membership.IsActive = false;
+
+            // sign them out everywhere: their refresh tokens stop working now
+            await refreshTokens.RevokeAllForMembershipAsync(membership.Id);
 
             var active = await db.TruckAssignments
                 .Where(a => a.MembershipId == membership.Id && a.EndedAt == null)

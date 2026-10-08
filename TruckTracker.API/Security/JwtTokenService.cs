@@ -12,7 +12,7 @@ public class JwtTokenService(IConfiguration config) : ITokenService
     public TokenResult CreateToken(User user, Membership membership)
     {
         var key = config["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is not configured.");
-        var expiryMinutes = config.GetValue("Jwt:ExpiryMinutes", 60);
+        var expiryMinutes = config.GetValue("Jwt:ExpiryMinutes", 15);
         var expiresAt = DateTime.UtcNow.AddMinutes(expiryMinutes);
 
         var descriptor = new SecurityTokenDescriptor

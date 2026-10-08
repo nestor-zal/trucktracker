@@ -9,4 +9,6 @@ public record AuthResponse(
     string FullName,
     string Email,
     UserRole Role,
-    int CompanyId);
+    int CompanyId,
+    string RefreshToken,
+    DateTime RefreshTokenExpiresAt);

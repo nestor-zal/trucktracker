@@ -15,6 +15,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Delivery> Deliveries => Set<Delivery>();
     public DbSet<LocationPing> LocationPings => Set<LocationPing>();
     public DbSet<TruckLocation> TruckLocations => Set<TruckLocation>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -128,6 +129,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .HasForeignKey(l => l.DriverMembershipId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(l => l.Delivery).WithMany()
                 .HasForeignKey(l => l.DeliveryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<RefreshToken>(entity =>
+        {
+            // SHA-256 as hex is 64 characters
+            entity.Property(t => t.TokenHash).HasMaxLength(64);
+            entity.HasIndex(t => t.TokenHash).IsUnique();
+            entity.HasIndex(t => t.FamilyId);
+            entity.HasIndex(t => t.MembershipId);
+
+            // a membership with sign-ins is deactivated, never deleted
+            entity.HasOne(t => t.Membership).WithMany()
+                .HasForeignKey(t => t.MembershipId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

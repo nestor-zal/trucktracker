@@ -20,6 +20,7 @@ public sealed class TestUser
     public required int MembershipId { get; init; }
     public required string Email { get; init; }
     public required UserRole Role { get; init; }
+    public string RefreshToken { get; init; } = string.Empty;
 }
 
 public static class TestApi
@@ -60,7 +61,8 @@ public static class TestApi
             CompanyId = auth.CompanyId,
             MembershipId = membershipId,
             Email = email,
-            Role = UserRole.Admin
+            Role = UserRole.Admin,
+            RefreshToken = auth.RefreshToken
         };
     }
 
@@ -95,7 +97,8 @@ public static class TestApi
             CompanyId = auth.CompanyId,
             MembershipId = invite.MembershipId,
             Email = invite.Email,
-            Role = role
+            Role = role,
+            RefreshToken = auth.RefreshToken
         };
     }
 

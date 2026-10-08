@@ -16,11 +16,13 @@ public class EndpointProtectionTests
     [
         "POST /auth/accept-invite",
         "POST /auth/login",
+        "POST /auth/logout",
+        "POST /auth/refresh",
         "POST /auth/register"
     ];
 
     [Fact]
-    public async Task Only_register_login_and_accept_invite_allow_anonymous_access()
+    public async Task Only_the_auth_endpoints_that_need_it_allow_anonymous_access()
     {
         var anonymous = (await GetEndpointsAsync())
             .Where(IsAnonymous)

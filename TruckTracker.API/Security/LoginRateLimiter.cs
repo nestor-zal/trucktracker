@@ -5,6 +5,7 @@ namespace TruckTracker.API.Security;
 public static class RateLimitPolicies
 {
     public const string Auth = "auth";
+    public const string Refresh = "refresh";
 }
 
 // limits login attempts per email address (10 per 15 minutes by default), so one account

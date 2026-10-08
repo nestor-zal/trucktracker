@@ -12,6 +12,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Membership> Memberships => Set<Membership>();
     public DbSet<Truck> Trucks => Set<Truck>();
     public DbSet<TruckAssignment> TruckAssignments => Set<TruckAssignment>();
+    public DbSet<Delivery> Deliveries => Set<Delivery>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -26,7 +27,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(m => m.Role).HasConversion<string>();
             entity.HasIndex(m => new { m.UserId, m.CompanyId }).IsUnique();
 
-            // existing rows become active when the column is added
             entity.Property(m => m.IsActive).HasDefaultValue(true).ValueGeneratedNever();
 
             // at most one owner per company
@@ -57,7 +57,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.Entity<TruckAssignment>(entity =>
         {
-            // history is kept, so trucks and memberships with assignments can't be hard-deleted
             entity.HasOne(a => a.Truck).WithMany()
                 .HasForeignKey(a => a.TruckId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(a => a.Membership).WithMany()
@@ -80,6 +79,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .HasDatabaseName("IX_TruckAssignments_ActiveCoDriver")
                 .IsUnique()
                 .HasFilter("\"EndedAt\" IS NULL AND \"IsPrimary\" = false");
+        });
+        
+        modelBuilder.Entity<Delivery>(entity =>
+        {
+            entity.Property(d => d.Status).HasConversion<string>();
+            entity.Property(d => d.Reference).HasMaxLength(50);
+            entity.Property(d => d.PickupAddress).HasMaxLength(300);
+            entity.Property(d => d.DropoffAddress).HasMaxLength(300);
+            entity.Property(d => d.Notes).HasMaxLength(1000);
+
+            // deliveries are history: nothing they point to can be hard-deleted
+            entity.HasOne(d => d.Company).WithMany()
+                .HasForeignKey(d => d.CompanyId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(d => d.Truck).WithMany()
+                .HasForeignKey(d => d.TruckId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(d => d.DriverMembership).WithMany()
+                .HasForeignKey(d => d.DriverMembershipId).OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(d => new { d.CompanyId, d.Status });
+            entity.HasIndex(d => d.DriverMembershipId);
         });
     }
 }

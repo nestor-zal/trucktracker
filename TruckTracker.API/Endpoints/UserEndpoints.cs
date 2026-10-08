@@ -155,8 +155,20 @@ public static class UserEndpoints
 
         if (membership.Role == UserRole.Admin && !principal.IsOwner())
             return Results.Forbid();
+        
+        var hasOpenDeliveries = await db.Deliveries.AnyAsync(d =>
+            d.DriverMembershipId == membership.Id &&
+            d.Status != DeliveryStatus.Delivered &&
+            d.Status != DeliveryStatus.Failed &&
+            d.Status != DeliveryStatus.Cancelled);
+        
+        if (hasOpenDeliveries)
+            return Results.Conflict(new { error = "This driver has open deliveries. Reassign or cancel them first." });
 
-        var hasHistory = await db.TruckAssignments.AnyAsync(a => a.MembershipId == membership.Id);
+        // deliveries count as history too
+        var hasHistory =
+            await db.TruckAssignments.AnyAsync(a => a.MembershipId == membership.Id) ||
+            await db.Deliveries.AnyAsync(d => d.DriverMembershipId == membership.Id);
         var isPending = membership.User.PasswordHash.Length == 0;
 
         if (isPending && !hasHistory)

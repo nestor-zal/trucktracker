@@ -1,0 +1,225 @@
+@host = http://localhost:5203
+
+### Sam logs in (200)
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "email": "sam@example.com", "password": "password123" }
+
+> {% client.global.set("tokenSam", response.body.token); %}
+
+### Create delivery (201, Pending)
+POST {{host}}/deliveries
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "reference": "LOAD-1001",
+  "pickupAddress": "100 Rue Notre-Dame O, Montreal, QC",
+  "dropoffAddress": "200 King St W, Toronto, ON",
+  "pickupAt": "2026-10-12T13:00:00Z",
+  "dropoffAt": "2026-10-13T01:00:00Z",
+  "notes": "Fragile, 12 pallets",
+  "weightKg": 4200
+}
+
+> {%
+    if (response.status === 201) {
+        client.global.set("deliveryId", response.body.id);
+    }
+%}
+
+### Create delivery without drop-off (400)
+POST {{host}}/deliveries
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "pickupAddress": "100 Rue Notre-Dame O, Montreal, QC" }
+
+### Owner: list deliveries (200, 1 item on a fresh database)
+GET {{host}}/deliveries
+Authorization: Bearer {{token}}
+
+### Sam: list deliveries (200, empty, not assigned yet)
+GET {{host}}/deliveries
+Authorization: Bearer {{tokenSam}}
+
+### Assign Sam without a truck (400, he has no active truck)
+POST {{host}}/deliveries/{{deliveryId}}/assign
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "driverMembershipId": {{samMembership}} }
+
+### Give Sam truck 2 as primary (201)
+POST {{host}}/assignments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "truckId": 2, "membershipId": {{samMembership}}, "isPrimary": true }
+
+### Assign Sam, truck taken from his assignment (200, Assigned, truck XYZ 789)
+POST {{host}}/deliveries/{{deliveryId}}/assign
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "driverMembershipId": {{samMembership}} }
+
+### Owner: update notes (200)
+PUT {{host}}/deliveries/{{deliveryId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "reference": "LOAD-1001",
+  "pickupAddress": "100 Rue Notre-Dame O, Montreal, QC",
+  "dropoffAddress": "200 King St W, Toronto, ON",
+  "pickupAt": "2026-10-12T13:00:00Z",
+  "dropoffAt": "2026-10-13T01:00:00Z",
+  "notes": "Fragile, 12 pallets, call before arrival",
+  "weightKg": 4200
+}
+
+### Sam: list deliveries (200, 1 item)
+GET {{host}}/deliveries
+Authorization: Bearer {{tokenSam}}
+
+### Second company: get the delivery (404)
+GET {{host}}/deliveries/{{deliveryId}}
+Authorization: Bearer {{token2}}
+
+### Sam: try to cancel (403)
+POST {{host}}/deliveries/{{deliveryId}}/status
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{ "status": "Cancelled" }
+
+### Sam: jump to Delivered from Assigned (409)
+POST {{host}}/deliveries/{{deliveryId}}/status
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{ "status": "Delivered" }
+
+### Sam: PickedUp (200, pickedUpAt set)
+POST {{host}}/deliveries/{{deliveryId}}/status
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{ "status": "PickedUp" }
+
+### Sam: InTransit (200)
+POST {{host}}/deliveries/{{deliveryId}}/status
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{ "status": "InTransit" }
+
+### Sam: Delivered (200, deliveredAt set)
+POST {{host}}/deliveries/{{deliveryId}}/status
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{ "status": "Delivered" }
+
+### Owner: cancel a delivered one (409)
+POST {{host}}/deliveries/{{deliveryId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": "Cancelled" }
+
+### Owner: edit a delivered one (409)
+PUT {{host}}/deliveries/{{deliveryId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "pickupAddress": "x", "dropoffAddress": "y" }
+
+### Create a second delivery (201)
+POST {{host}}/deliveries
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "pickupAddress": "1 Main St, Montreal", "dropoffAddress": "2 Main St, Ottawa" }
+
+> {%
+    if (response.status === 201) {
+        client.global.set("deliveryId2", response.body.id);
+    }
+%}
+
+### Assign the second delivery to Sam (200)
+POST {{host}}/deliveries/{{deliveryId2}}/assign
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "driverMembershipId": {{samMembership}} }
+
+### Create a third delivery, for the failed case (201)
+POST {{host}}/deliveries
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "pickupAddress": "5 Main St, Montreal", "dropoffAddress": "6 Main St, Quebec City" }
+
+> {%
+    if (response.status === 201) {
+        client.global.set("deliveryId3", response.body.id);
+    }
+%}
+
+### Assign the third delivery to Sam (200)
+POST {{host}}/deliveries/{{deliveryId3}}/assign
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "driverMembershipId": {{samMembership}} }
+
+### Sam: Failed straight from Assigned (409, must be picked up first)
+POST {{host}}/deliveries/{{deliveryId3}}/status
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{ "status": "Failed" }
+
+### Sam: PickedUp the third delivery (200)
+POST {{host}}/deliveries/{{deliveryId3}}/status
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{ "status": "PickedUp" }
+
+### Sam: Failed after pickup (200)
+POST {{host}}/deliveries/{{deliveryId3}}/status
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{ "status": "Failed" }
+
+### Owner: change a failed delivery to Delivered (409)
+POST {{host}}/deliveries/{{deliveryId3}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": "Delivered" }
+
+### Owner: list failed deliveries (200, 1 item)
+GET {{host}}/deliveries?status=Failed
+Authorization: Bearer {{token}}
+
+### Remove Sam while he has an open delivery (409, the second one)
+DELETE {{host}}/users/{{samMembership}}
+Authorization: Bearer {{token}}
+
+### Owner: cancel the second delivery (200, Cancelled)
+POST {{host}}/deliveries/{{deliveryId2}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": "Cancelled" }
+
+### Owner: list cancelled deliveries (200, 1 item)
+GET {{host}}/deliveries?status=Cancelled
+Authorization: Bearer {{token}}

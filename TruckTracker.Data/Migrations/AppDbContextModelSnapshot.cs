@@ -42,6 +42,74 @@ namespace TruckTracker.Data.Migrations
                     b.ToTable("Companies");
                 });
 
+            modelBuilder.Entity("TruckTracker.Core.Entities.Delivery", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("DriverMembershipId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DropoffAddress")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime?>("DropoffAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("PickedUpAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PickupAddress")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime?>("PickupAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int?>("TruckId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("WeightKg")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DriverMembershipId");
+
+                    b.HasIndex("TruckId");
+
+                    b.HasIndex("CompanyId", "Status");
+
+                    b.ToTable("Deliveries");
+                });
+
             modelBuilder.Entity("TruckTracker.Core.Entities.Membership", b =>
                 {
                     b.Property<int>("Id")
@@ -208,6 +276,31 @@ namespace TruckTracker.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("TruckTracker.Core.Entities.Delivery", b =>
+                {
+                    b.HasOne("TruckTracker.Core.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TruckTracker.Core.Entities.Membership", "DriverMembership")
+                        .WithMany()
+                        .HasForeignKey("DriverMembershipId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("TruckTracker.Core.Entities.Truck", "Truck")
+                        .WithMany()
+                        .HasForeignKey("TruckId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Company");
+
+                    b.Navigation("DriverMembership");
+
+                    b.Navigation("Truck");
                 });
 
             modelBuilder.Entity("TruckTracker.Core.Entities.Membership", b =>

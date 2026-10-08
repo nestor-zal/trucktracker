@@ -67,6 +67,7 @@ app.MapTruckEndpoints();
 app.MapUserEndpoints();
 app.MapAssignmentEndpoints();
 app.MapDeliveryEndpoints();
+app.MapLocationEndpoints();
 
 var summaries = new[]
 {

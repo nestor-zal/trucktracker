@@ -1,0 +1,178 @@
+@host = http://localhost:5203
+
+### Owner logs in (200)
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "email": "nestor@example.com", "password": "password123" }
+
+> {% client.global.set("token", response.body.token); %}
+
+### Sam logs in (200)
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "email": "sam@example.com", "password": "password123" }
+
+> {% client.global.set("tokenSam", response.body.token); %}
+
+### Sam: send one ping (200, accepted 1)
+POST {{host}}/locations
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{
+  "pings": [
+    { "latitude": 45.5017, "longitude": -73.5673, "recordedAt": "2026-10-08T05:00:00Z", "speedKph": 0, "headingDeg": 0, "accuracyM": 8 }
+  ]
+}
+
+### Sam: send the same ping again (200, accepted 0, duplicates 1)
+POST {{host}}/locations
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{
+  "pings": [
+    { "latitude": 45.5017, "longitude": -73.5673, "recordedAt": "2026-10-08T05:00:00Z", "speedKph": 0, "headingDeg": 0, "accuracyM": 8 }
+  ]
+}
+
+### Sam: send a batch out of order (200, accepted 3)
+POST {{host}}/locations
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{
+  "pings": [
+    { "latitude": 45.5300, "longitude": -73.6200, "recordedAt": "2026-10-08T05:02:00Z", "speedKph": 62, "headingDeg": 270, "accuracyM": 6 },
+    { "latitude": 45.5150, "longitude": -73.5900, "recordedAt": "2026-10-08T05:01:00Z", "speedKph": 48, "headingDeg": 270, "accuracyM": 7 },
+    { "latitude": 45.5450, "longitude": -73.6500, "recordedAt": "2026-10-08T05:03:00Z", "speedKph": 70, "headingDeg": 265, "accuracyM": 5 }
+  ]
+}
+
+### Owner: latest positions (200, XYZ 789 at 45.5450 / -73.6500, no delivery)
+GET {{host}}/locations/latest
+Authorization: Bearer {{token}}
+
+### Sam: send an older ping (200, accepted 1)
+POST {{host}}/locations
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{
+  "pings": [
+    { "latitude": 45.5100, "longitude": -73.5800, "recordedAt": "2026-10-08T05:00:30Z" }
+  ]
+}
+
+### Owner: latest positions (200, still 45.5450 / -73.6500)
+GET {{host}}/locations/latest
+Authorization: Bearer {{token}}
+
+### Latitude 91 (400)
+POST {{host}}/locations
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{ "pings": [ { "latitude": 91, "longitude": 0, "recordedAt": "2026-10-08T05:00:00Z" } ] }
+
+### Timestamp in the future (400)
+POST {{host}}/locations
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{ "pings": [ { "latitude": 45.5, "longitude": -73.5, "recordedAt": "2030-01-01T00:00:00Z" } ] }
+
+### Empty batch (400)
+POST {{host}}/locations
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{ "pings": [] }
+
+### Owner tries to post a ping (403)
+POST {{host}}/locations
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "pings": [ { "latitude": 45.5, "longitude": -73.5, "recordedAt": "2026-10-08T05:00:00Z" } ] }
+
+### Sam tries to read latest (403)
+GET {{host}}/locations/latest
+Authorization: Bearer {{tokenSam}}
+
+### No token (401)
+GET {{host}}/locations/latest
+
+### Second company: latest (200, empty list)
+GET {{host}}/locations/latest
+Authorization: Bearer {{token2}}
+
+### Second company: history of truck 2 (404)
+GET {{host}}/locations/history?truckId=2
+Authorization: Bearer {{token2}}
+
+### Create a delivery for the tracking test (201)
+POST {{host}}/deliveries
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "reference": "TRACK-1", "pickupAddress": "1 Main St, Montreal", "dropoffAddress": "2 Main St, Ottawa" }
+
+> {%
+    if (response.status === 201) {
+        client.global.set("trackDeliveryId", response.body.id);
+    }
+%}
+
+### Assign it to Sam (200)
+POST {{host}}/deliveries/{{trackDeliveryId}}/assign
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "driverMembershipId": {{samMembership}} }
+
+### Sam: PickedUp (200)
+POST {{host}}/deliveries/{{trackDeliveryId}}/status
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{ "status": "PickedUp" }
+
+### Sam: ping while carrying it (200, accepted 1)
+POST {{host}}/locations
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{ "pings": [ { "latitude": 45.5600, "longitude": -73.7000, "recordedAt": "2026-10-08T05:04:00Z", "speedKph": 80 } ] }
+
+### Owner: latest (200, deliveryReference TRACK-1, deliveryStatus PickedUp)
+GET {{host}}/locations/latest
+Authorization: Bearer {{token}}
+
+### Sam: Delivered (200)
+POST {{host}}/deliveries/{{trackDeliveryId}}/status
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{ "status": "Delivered" }
+
+### Sam: ping after delivering (200, accepted 1)
+POST {{host}}/locations
+Authorization: Bearer {{tokenSam}}
+Content-Type: application/json
+
+{ "pings": [ { "latitude": 45.5700, "longitude": -73.7500, "recordedAt": "2026-10-08T05:05:00Z", "speedKph": 0 } ] }
+
+### Owner: latest (200, deliveryId null again)
+GET {{host}}/locations/latest
+Authorization: Bearer {{token}}
+
+### Owner: history of truck 2 (200, 7 points in time order)
+GET {{host}}/locations/history?truckId=2&from=2026-10-08T04:00:00Z&to=2026-10-08T06:00:00Z
+Authorization: Bearer {{token}}
+
+### History with from after to (400)
+GET {{host}}/locations/history?truckId=2&from=2026-10-08T06:00:00Z&to=2026-10-08T04:00:00Z
+Authorization: Bearer {{token}}

@@ -110,6 +110,56 @@ namespace TruckTracker.Data.Migrations
                     b.ToTable("Deliveries");
                 });
 
+            modelBuilder.Entity("TruckTracker.Core.Entities.LocationPing", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<double?>("AccuracyM")
+                        .HasColumnType("double precision");
+
+                    b.Property<int?>("DeliveryId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("DriverMembershipId")
+                        .HasColumnType("integer");
+
+                    b.Property<double?>("HeadingDeg")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double?>("SpeedKph")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("TruckId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeliveryId");
+
+                    b.HasIndex("DriverMembershipId");
+
+                    b.HasIndex("TruckId", "RecordedAt")
+                        .IsUnique();
+
+                    b.ToTable("LocationPings");
+                });
+
             modelBuilder.Entity("TruckTracker.Core.Entities.Membership", b =>
                 {
                     b.Property<int>("Id")
@@ -238,6 +288,47 @@ namespace TruckTracker.Data.Migrations
                     b.ToTable("TruckAssignments");
                 });
 
+            modelBuilder.Entity("TruckTracker.Core.Entities.TruckLocation", b =>
+                {
+                    b.Property<int>("TruckId")
+                        .HasColumnType("integer");
+
+                    b.Property<double?>("AccuracyM")
+                        .HasColumnType("double precision");
+
+                    b.Property<int?>("DeliveryId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("DriverMembershipId")
+                        .HasColumnType("integer");
+
+                    b.Property<double?>("HeadingDeg")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double?>("SpeedKph")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("TruckId");
+
+                    b.HasIndex("DeliveryId");
+
+                    b.HasIndex("DriverMembershipId");
+
+                    b.ToTable("TruckLocations");
+                });
+
             modelBuilder.Entity("TruckTracker.Core.Entities.User", b =>
                 {
                     b.Property<int>("Id")
@@ -303,6 +394,32 @@ namespace TruckTracker.Data.Migrations
                     b.Navigation("Truck");
                 });
 
+            modelBuilder.Entity("TruckTracker.Core.Entities.LocationPing", b =>
+                {
+                    b.HasOne("TruckTracker.Core.Entities.Delivery", "Delivery")
+                        .WithMany()
+                        .HasForeignKey("DeliveryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("TruckTracker.Core.Entities.Membership", "DriverMembership")
+                        .WithMany()
+                        .HasForeignKey("DriverMembershipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TruckTracker.Core.Entities.Truck", "Truck")
+                        .WithMany()
+                        .HasForeignKey("TruckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Delivery");
+
+                    b.Navigation("DriverMembership");
+
+                    b.Navigation("Truck");
+                });
+
             modelBuilder.Entity("TruckTracker.Core.Entities.Membership", b =>
                 {
                     b.HasOne("TruckTracker.Core.Entities.Company", "Company")
@@ -348,6 +465,32 @@ namespace TruckTracker.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Membership");
+
+                    b.Navigation("Truck");
+                });
+
+            modelBuilder.Entity("TruckTracker.Core.Entities.TruckLocation", b =>
+                {
+                    b.HasOne("TruckTracker.Core.Entities.Delivery", "Delivery")
+                        .WithMany()
+                        .HasForeignKey("DeliveryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("TruckTracker.Core.Entities.Membership", "DriverMembership")
+                        .WithMany()
+                        .HasForeignKey("DriverMembershipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TruckTracker.Core.Entities.Truck", "Truck")
+                        .WithOne()
+                        .HasForeignKey("TruckTracker.Core.Entities.TruckLocation", "TruckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Delivery");
+
+                    b.Navigation("DriverMembership");
 
                     b.Navigation("Truck");
                 });

@@ -13,6 +13,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Truck> Trucks => Set<Truck>();
     public DbSet<TruckAssignment> TruckAssignments => Set<TruckAssignment>();
     public DbSet<Delivery> Deliveries => Set<Delivery>();
+    public DbSet<LocationPing> LocationPings => Set<LocationPing>();
+    public DbSet<TruckLocation> TruckLocations => Set<TruckLocation>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -80,7 +82,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .IsUnique()
                 .HasFilter("\"EndedAt\" IS NULL AND \"IsPrimary\" = false");
         });
-        
+
         modelBuilder.Entity<Delivery>(entity =>
         {
             entity.Property(d => d.Status).HasConversion<string>();
@@ -99,6 +101,33 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
             entity.HasIndex(d => new { d.CompanyId, d.Status });
             entity.HasIndex(d => d.DriverMembershipId);
+        });
+        
+        modelBuilder.Entity<LocationPing>(entity =>
+        {
+            entity.HasOne(l => l.Truck).WithMany()
+                .HasForeignKey(l => l.TruckId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(l => l.DriverMembership).WithMany()
+                .HasForeignKey(l => l.DriverMembershipId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(l => l.Delivery).WithMany()
+                .HasForeignKey(l => l.DeliveryId).OnDelete(DeleteBehavior.Restrict);
+
+            // one ping per truck per timestamp, which makes a retried upload safe
+            entity.HasIndex(l => new { l.TruckId, l.RecordedAt }).IsUnique();
+            entity.HasIndex(l => l.DeliveryId);
+        });
+
+        modelBuilder.Entity<TruckLocation>(entity =>
+        {
+            entity.HasKey(l => l.TruckId);
+            entity.Property(l => l.TruckId).ValueGeneratedNever();
+
+            entity.HasOne(l => l.Truck).WithOne()
+                .HasForeignKey<TruckLocation>(l => l.TruckId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(l => l.DriverMembership).WithMany()
+                .HasForeignKey(l => l.DriverMembershipId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(l => l.Delivery).WithMany()
+                .HasForeignKey(l => l.DeliveryId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

@@ -378,3 +378,71 @@ Authorization: Bearer {{token}}
 ### Delete truck 1 (409, has assignment history)
 DELETE {{host}}/trucks/1
 Authorization: Bearer {{token}}
+
+#####
+##### Security hardening (step 1)
+#####
+### Register with an oversized email (400)
+POST {{host}}/auth/register
+Content-Type: application/json
+
+{
+  "companyName": "Too Long Inc",
+  "fullName": "Long Email",
+  "email": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com",
+  "password": "password123"
+}
+
+### Register with a password over 128 characters (400)
+POST {{host}}/auth/register
+Content-Type: application/json
+
+{
+  "companyName": "Long Password Inc",
+  "fullName": "Long Password",
+  "email": "longpass@example.com",
+  "password": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}
+
+### Register with a 100-character passphrase (200)
+POST {{host}}/auth/register
+Content-Type: application/json
+
+{
+  "companyName": "Passphrase Co",
+  "fullName": "Pass Phrase",
+  "email": "passphrase@example.com",
+  "password": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}
+
+### Same passphrase, only the last character differs (401, the whole password counts, not just 72 bytes)
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "passphrase@example.com",
+  "password": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab"
+}
+
+### Login with an unknown email (401, takes as long as a real login)
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "email": "nobody@example.com", "password": "password123" }
+
+### Create a truck with a numeric status (400, enums are strings only)
+POST {{host}}/trucks
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "plateNumber": "NUM 001", "status": 99 }
+
+### Create a truck with a plate over 20 characters (400)
+POST {{host}}/trucks
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "plateNumber": "THIS PLATE IS FAR TOO LONG" }
+
+### Still protected: no token (401)
+GET {{host}}/deliveries

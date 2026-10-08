@@ -4,4 +4,5 @@
   <Project Path="TruckTracker.Core/TruckTracker.Core.csproj" />
   <Project Path="TruckTracker.Data/TruckTracker.Data.csproj" />
   <Project Path="TruckTracker.Shared/TruckTracker.Shared.csproj" />
+  <Project Path="TruckTracker.Tests/TruckTracker.Tests.csproj" />
 </Solution>

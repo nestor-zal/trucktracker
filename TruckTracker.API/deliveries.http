@@ -223,3 +223,10 @@ Content-Type: application/json
 ### Owner: list cancelled deliveries (200, 1 item)
 GET {{host}}/deliveries?status=Cancelled
 Authorization: Bearer {{token}}
+
+### Change a delivery status with a number (400)
+POST {{host}}/deliveries/{{deliveryId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": 99 }

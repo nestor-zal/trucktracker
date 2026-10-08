@@ -1,10 +1,12 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace TruckTracker.Shared.Dtos.Deliveries;
 
 public record DeliveryRequest(
-    string PickupAddress,
-    string DropoffAddress,
+    [Required, MaxLength(300)] string PickupAddress,
+    [Required, MaxLength(300)] string DropoffAddress,
     DateTime? PickupAt,
     DateTime? DropoffAt,
-    string? Reference,
-    string? Notes,
+    [MaxLength(50)] string? Reference,
+    [MaxLength(1000)] string? Notes,
     int? WeightKg);

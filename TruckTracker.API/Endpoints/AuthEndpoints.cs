@@ -15,9 +15,10 @@ public static class AuthEndpoints
     {
         var group = app.MapGroup("/auth");
 
-        group.MapPost("/register", Register);
-        group.MapPost("/login", Login);
-        group.MapPost("/accept-invite", AcceptInvite);
+        // the only anonymous endpoints in the API, all rate limited per IP address
+        group.MapPost("/register", Register).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
+        group.MapPost("/login", Login).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
+        group.MapPost("/accept-invite", AcceptInvite).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
         group.MapPost("/switch-company", SwitchCompany).RequireAuthorization();
         group.MapGet("/me", Me).RequireAuthorization();
     }
@@ -68,21 +69,33 @@ public static class AuthEndpoints
         LoginRequest request,
         AppDbContext db,
         IPasswordHasher hasher,
-        ITokenService tokens)
+        ITokenService tokens,
+        LoginRateLimiter loginLimiter)
     {
         var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
+
+        // too many attempts for this email, whatever the IP address
+        if (!loginLimiter.TryAcquire(email))
+            return Results.StatusCode(StatusCodes.Status429TooManyRequests);
 
         var user = await db.Users
             .Include(u => u.Memberships)
             .FirstOrDefaultAsync(u => u.Email == email);
 
-        if (user is null ||
-            string.IsNullOrEmpty(request.Password) ||
-            string.IsNullOrEmpty(user.PasswordHash) ||
-            !hasher.Verify(request.Password, user.PasswordHash))
+        var password = request.Password ?? string.Empty;
+
+        // unknown email, pending invite or empty password: still spend the BCrypt time, so a
+        // fast answer does not reveal which emails exist, and return the same 401
+        if (user is null || string.IsNullOrEmpty(user.PasswordHash) || password.Length == 0)
+        {
+            hasher.VerifyDummy(password);
+            return Results.Unauthorized();
+        }
+
+        if (!hasher.Verify(password, user.PasswordHash))
             return Results.Unauthorized();
 
-        // changed: only active memberships can log in
+        // only active memberships can log in
         var membership = user.Memberships.Where(m => m.IsActive).OrderBy(m => m.Id).FirstOrDefault();
         if (membership is null)
             return Results.Unauthorized();
@@ -129,7 +142,7 @@ public static class AuthEndpoints
         if (!int.TryParse(principal.FindFirstValue("sub"), out var userId))
             return Results.Unauthorized();
 
-        // changed: the target membership must be active
+        // the target membership must be active
         var membership = await db.Memberships
             .Include(m => m.User)
             .FirstOrDefaultAsync(m => m.UserId == userId && m.CompanyId == request.CompanyId && m.IsActive);

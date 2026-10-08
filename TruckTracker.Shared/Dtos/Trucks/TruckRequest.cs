@@ -1,10 +1,11 @@
+using System.ComponentModel.DataAnnotations;
 using TruckTracker.Shared.Enums;
 
 namespace TruckTracker.Shared.Dtos.Trucks;
 
 public record TruckRequest(
-    string PlateNumber,
-    string? Vin,
+    [Required, MaxLength(20)] string PlateNumber,
+    [MaxLength(17)] string? Vin,
     int? CapacityKg,
     int? HeightCm,
     int? LengthCm,

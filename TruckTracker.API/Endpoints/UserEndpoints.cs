@@ -17,6 +17,7 @@ public static class UserEndpoints
         group.MapGet("/", List);
         group.MapPost("/", Create);
         group.MapPut("/{membershipId:int}/role", ChangeRole);
+        group.MapPost("/{membershipId:int}/reactivate", Reactivate);
         group.MapDelete("/{membershipId:int}", Remove);
     }
 
@@ -93,6 +94,9 @@ public static class UserEndpoints
         if (membership is null)
             return Results.NotFound();
 
+        if (!membership.IsActive)
+            return Results.Conflict(new { error = "This user is deactivated. Reactivate them first." });
+
         if (membership.IsOwner)
             return Results.Conflict(new { error = "The owner's role can't be changed." });
 
@@ -104,6 +108,29 @@ public static class UserEndpoints
             return Results.Forbid();
 
         membership.Role = request.Role;
+        await db.SaveChangesAsync();
+
+        return Results.Ok(ToResponse(membership));
+    }
+
+    private static async Task<IResult> Reactivate(int membershipId, ClaimsPrincipal principal, AppDbContext db)
+    {
+        var companyId = principal.GetCompanyId();
+
+        var membership = await db.Memberships
+            .Include(m => m.User)
+            .FirstOrDefaultAsync(m => m.Id == membershipId && m.CompanyId == companyId);
+
+        if (membership is null)
+            return Results.NotFound();
+
+        if (membership.IsActive)
+            return Results.Conflict(new { error = "This user is already active." });
+
+        if (membership.Role == UserRole.Admin && !principal.IsOwner())
+            return Results.Forbid();
+
+        membership.IsActive = true;
         await db.SaveChangesAsync();
 
         return Results.Ok(ToResponse(membership));
@@ -129,13 +156,26 @@ public static class UserEndpoints
         if (membership.Role == UserRole.Admin && !principal.IsOwner())
             return Results.Forbid();
 
-        db.Memberships.Remove(membership);
+        var hasHistory = await db.TruckAssignments.AnyAsync(a => a.MembershipId == membership.Id);
+        var isPending = membership.User.PasswordHash.Length == 0;
 
-        // a user with no other company is deleted too, which frees the email
-        var belongsElsewhere = await db.Memberships
-            .AnyAsync(m => m.UserId == membership.UserId && m.Id != membership.Id);
-        if (!belongsElsewhere)
+        if (isPending && !hasHistory)
+        {
+            // never logged in and nothing attached: delete outright, which frees the email
+            db.Memberships.Remove(membership);
             db.Users.Remove(membership.User);
+        }
+        else
+        {
+            // keep the row so history still points to a person
+            membership.IsActive = false;
+
+            var active = await db.TruckAssignments
+                .Where(a => a.MembershipId == membership.Id && a.EndedAt == null)
+                .ToListAsync();
+            foreach (var assignment in active)
+                assignment.EndedAt = DateTime.UtcNow;
+        }
 
         await db.SaveChangesAsync();
 
@@ -143,5 +183,6 @@ public static class UserEndpoints
     }
 
     private static UserResponse ToResponse(Membership m) =>
-        new(m.Id, m.UserId, m.User.FullName, m.User.Email, m.Role, m.IsOwner, m.User.PasswordHash.Length == 0);
+        new(m.Id, m.UserId, m.User.FullName, m.User.Email, m.Role, m.IsOwner,
+            m.User.PasswordHash.Length == 0, m.IsActive);
 }

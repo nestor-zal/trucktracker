@@ -9,4 +9,5 @@ public record UserResponse(
     string Email,
     UserRole Role,
     bool IsOwner,
-    bool IsPending);
+    bool IsPending,
+    bool IsActive);

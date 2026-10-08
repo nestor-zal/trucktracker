@@ -264,3 +264,117 @@ Authorization: Bearer {{tokenAdmin2}}
 
 ### No token (expect 401)
 GET {{host}}/trucks
+
+#####
+#####
+### Owner: invite driver Sam (201)
+POST {{host}}/users
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "fullName": "Sam Driver", "email": "sam@example.com", "role": "Driver" }
+
+> {%
+    client.global.set("samInvite", response.body.inviteToken);
+    client.global.set("samMembership", response.body.membershipId);
+%}
+
+### Sam accepts the invite (200)
+POST {{host}}/auth/accept-invite
+Content-Type: application/json
+
+{ "token": "{{samInvite}}", "password": "password123" }
+
+> {% client.global.set("tokenSam", response.body.token); %}
+
+### Owner: invite driver Pat (201)
+POST {{host}}/users
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "fullName": "Pat Driver", "email": "pat@example.com", "role": "Driver" }
+
+> {% client.global.set("patMembership", response.body.membershipId); %}
+
+### Assign Sam to truck 1 as primary (201)
+POST {{host}}/assignments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "truckId": 1, "membershipId": {{samMembership}}, "isPrimary": true }
+
+> {% client.global.set("samAssignment", response.body.id); %}
+
+### Assign Sam to truck 2 (409, already has a truck)
+POST {{host}}/assignments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "truckId": 2, "membershipId": {{samMembership}}, "isPrimary": true }
+
+### Assign Pat to truck 1 as primary (409, primary taken)
+POST {{host}}/assignments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "truckId": 1, "membershipId": {{patMembership}}, "isPrimary": true }
+
+### Assign Pat to truck 2 as co-driver (400, no primary on truck 2)
+POST {{host}}/assignments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "truckId": 2, "membershipId": {{patMembership}}, "isPrimary": false }
+
+### Assign Pat to truck 1 as co-driver (201)
+POST {{host}}/assignments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "truckId": 1, "membershipId": {{patMembership}}, "isPrimary": false }
+
+### Owner: list active assignments (200, 2 rows)
+GET {{host}}/assignments
+Authorization: Bearer {{token}}
+
+### Sam: list trucks (200, only truck 1)
+GET {{host}}/trucks
+Authorization: Bearer {{tokenSam}}
+
+### Sam: get truck 2 (404)
+GET {{host}}/trucks/2
+Authorization: Bearer {{tokenSam}}
+
+### Sam: list assignments (403)
+GET {{host}}/assignments
+Authorization: Bearer {{tokenSam}}
+
+### End Sam's assignment (200, Pat becomes primary)
+POST {{host}}/assignments/1/end
+Authorization: Bearer {{token}}
+
+### List active assignments (200, Pat isPrimary true)
+GET {{host}}/assignments
+Authorization: Bearer {{token}}
+
+### Sam: list trucks (200, empty)
+GET {{host}}/trucks
+Authorization: Bearer {{tokenSam}}
+
+### Remove Sam (204, deactivated because he has history)
+DELETE {{host}}/users/{{samMembership}}
+Authorization: Bearer {{token}}
+
+### Sam logs in (401, deactivated)
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{ "email": "sam@example.com", "password": "password123" }
+
+### Reactivate Sam (200, isActive true)
+POST {{host}}/users/{{samMembership}}/reactivate
+Authorization: Bearer {{token}}
+
+### Delete truck 1 (409, has assignment history)
+DELETE {{host}}/trucks/1
+Authorization: Bearer {{token}}

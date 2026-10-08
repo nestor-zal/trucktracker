@@ -76,14 +76,14 @@ public static class AuthEndpoints
             .Include(u => u.Memberships)
             .FirstOrDefaultAsync(u => u.Email == email);
 
-        // string.IsNullOrEmpty(user.PasswordHash) covers users who haven't accepted their invite
         if (user is null ||
             string.IsNullOrEmpty(request.Password) ||
             string.IsNullOrEmpty(user.PasswordHash) ||
             !hasher.Verify(request.Password, user.PasswordHash))
             return Results.Unauthorized();
 
-        var membership = user.Memberships.OrderBy(m => m.Id).FirstOrDefault();
+        // changed: only active memberships can log in
+        var membership = user.Memberships.Where(m => m.IsActive).OrderBy(m => m.Id).FirstOrDefault();
         if (membership is null)
             return Results.Unauthorized();
 
@@ -129,9 +129,10 @@ public static class AuthEndpoints
         if (!int.TryParse(principal.FindFirstValue("sub"), out var userId))
             return Results.Unauthorized();
 
+        // changed: the target membership must be active
         var membership = await db.Memberships
             .Include(m => m.User)
-            .FirstOrDefaultAsync(m => m.UserId == userId && m.CompanyId == request.CompanyId);
+            .FirstOrDefaultAsync(m => m.UserId == userId && m.CompanyId == request.CompanyId && m.IsActive);
 
         if (membership is null)
             return Results.Forbid();

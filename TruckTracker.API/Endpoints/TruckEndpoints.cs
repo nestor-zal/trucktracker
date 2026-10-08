@@ -20,13 +20,25 @@ public static class TruckEndpoints
         group.MapDelete("/{id:int}", Delete).RequireAuthorization(p => p.RequireRole("Admin"));
     }
 
-    private static async Task<IResult> List(ClaimsPrincipal principal, AppDbContext db)
+    // company trucks for Admin/Dispatcher, only the assigned truck for a Driver
+    private static IQueryable<Truck> VisibleTrucks(AppDbContext db, ClaimsPrincipal principal)
     {
         var companyId = principal.GetCompanyId();
+        var query = db.Trucks.AsNoTracking().Where(t => t.CompanyId == companyId);
 
-        var trucks = await db.Trucks
-            .AsNoTracking()
-            .Where(t => t.CompanyId == companyId)
+        if (principal.IsInRole("Driver"))
+        {
+            var userId = principal.GetUserId();
+            query = query.Where(t => db.TruckAssignments.Any(a =>
+                a.TruckId == t.Id && a.EndedAt == null && a.Membership.UserId == userId));
+        }
+
+        return query;
+    }
+
+    private static async Task<IResult> List(ClaimsPrincipal principal, AppDbContext db)
+    {
+        var trucks = await VisibleTrucks(db, principal)
             .OrderBy(t => t.PlateNumber)
             .ToListAsync();
 
@@ -35,11 +47,7 @@ public static class TruckEndpoints
 
     private static async Task<IResult> Get(int id, ClaimsPrincipal principal, AppDbContext db)
     {
-        var companyId = principal.GetCompanyId();
-
-        var truck = await db.Trucks
-            .AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Id == id && t.CompanyId == companyId);
+        var truck = await VisibleTrucks(db, principal).FirstOrDefaultAsync(t => t.Id == id);
 
         return truck is null ? Results.NotFound() : Results.Ok(ToResponse(truck));
     }
@@ -112,7 +120,15 @@ public static class TruckEndpoints
             return Results.NotFound();
 
         db.Trucks.Remove(truck);
-        await db.SaveChangesAsync();
+
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            return Results.Conflict(new { error = "This truck has assignment history. Set its status to OutOfService instead." });
+        }
 
         return Results.NoContent();
     }

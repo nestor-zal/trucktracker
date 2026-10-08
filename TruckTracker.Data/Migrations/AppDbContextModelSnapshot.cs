@@ -53,6 +53,10 @@ namespace TruckTracker.Data.Migrations
                     b.Property<int>("CompanyId")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<bool>("IsOwner")
                         .HasColumnType("boolean");
 
@@ -128,6 +132,44 @@ namespace TruckTracker.Data.Migrations
                     b.ToTable("Trucks");
                 });
 
+            modelBuilder.Entity("TruckTracker.Core.Entities.TruckAssignment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsPrimary")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("MembershipId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("TruckId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MembershipId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_TruckAssignments_ActiveDriver")
+                        .HasFilter("\"EndedAt\" IS NULL");
+
+                    b.HasIndex("TruckId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_TruckAssignments_ActiveCoDriver")
+                        .HasFilter("\"EndedAt\" IS NULL AND \"IsPrimary\" = false");
+
+                    b.ToTable("TruckAssignments");
+                });
+
             modelBuilder.Entity("TruckTracker.Core.Entities.User", b =>
                 {
                     b.Property<int>("Id")
@@ -196,6 +238,25 @@ namespace TruckTracker.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("TruckTracker.Core.Entities.TruckAssignment", b =>
+                {
+                    b.HasOne("TruckTracker.Core.Entities.Membership", "Membership")
+                        .WithMany()
+                        .HasForeignKey("MembershipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TruckTracker.Core.Entities.Truck", "Truck")
+                        .WithMany()
+                        .HasForeignKey("TruckId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Membership");
+
+                    b.Navigation("Truck");
                 });
 
             modelBuilder.Entity("TruckTracker.Core.Entities.Company", b =>

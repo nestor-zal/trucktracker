@@ -30,10 +30,12 @@ public static class AuthEndpoints
 
     private static async Task<IResult> Register(
         RegisterRequest request,
+        HttpContext http,
         AppDbContext db,
         IPasswordHasher hasher,
         ITokenService tokens,
-        RefreshTokenService refreshTokens)
+        RefreshTokenService refreshTokens,
+        RefreshCookie cookie)
     {
         var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
 
@@ -69,16 +71,18 @@ public static class AuthEndpoints
         }
 
         var refresh = await refreshTokens.IssueAsync(membership.Id);
-        return Results.Ok(ToResponse(user, membership, tokens.CreateToken(user, membership), refresh));
+        return SignedIn(http, cookie, user, membership, tokens.CreateToken(user, membership), refresh);
     }
 
     private static async Task<IResult> Login(
         LoginRequest request,
+        HttpContext http,
         AppDbContext db,
         IPasswordHasher hasher,
         ITokenService tokens,
         LoginRateLimiter loginLimiter,
-        RefreshTokenService refreshTokens)
+        RefreshTokenService refreshTokens,
+        RefreshCookie cookie)
     {
         var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
 
@@ -109,15 +113,17 @@ public static class AuthEndpoints
             return Results.Unauthorized();
 
         var refresh = await refreshTokens.IssueAsync(membership.Id);
-        return Results.Ok(ToResponse(user, membership, tokens.CreateToken(user, membership), refresh));
+        return SignedIn(http, cookie, user, membership, tokens.CreateToken(user, membership), refresh);
     }
 
     private static async Task<IResult> AcceptInvite(
         AcceptInviteRequest request,
+        HttpContext http,
         AppDbContext db,
         IPasswordHasher hasher,
         ITokenService tokens,
-        RefreshTokenService refreshTokens)
+        RefreshTokenService refreshTokens,
+        RefreshCookie cookie)
     {
         if (string.IsNullOrWhiteSpace(request.Token) ||
             string.IsNullOrEmpty(request.Password) || request.Password.Length < 8)
@@ -141,18 +147,39 @@ public static class AuthEndpoints
 
         var membership = user.Memberships.OrderBy(m => m.Id).First();
         var refresh = await refreshTokens.IssueAsync(membership.Id);
-        return Results.Ok(ToResponse(user, membership, tokens.CreateToken(user, membership), refresh));
+        return SignedIn(http, cookie, user, membership, tokens.CreateToken(user, membership), refresh);
     }
 
     // swaps a refresh token for a new access token and a new refresh token (rotation).
     // The membership is read again, so a changed role shows up here and a deactivated user is refused.
+    // The token comes from the body (mobile) or, when the body has none, from the cookie (web).
     private static async Task<IResult> Refresh(
         RefreshTokenRequest request,
+        HttpContext http,
         AppDbContext db,
         ITokenService tokens,
-        RefreshTokenService refreshTokens)
+        RefreshTokenService refreshTokens,
+        RefreshCookie cookie)
     {
-        var hash = InviteTokens.Hash(request.RefreshToken.Trim());
+        var presented = request.RefreshToken?.Trim();
+        var fromCookie = string.IsNullOrEmpty(presented);
+        if (fromCookie)
+            presented = cookie.Read(http.Request);
+
+        if (string.IsNullOrEmpty(presented))
+            return Results.BadRequest(new { error = "A refresh token is required." });
+
+        var cookieMode = fromCookie || cookie.IsRequested(http.Request);
+
+        // a token that can never work again also removes the dead cookie from the browser
+        IResult Reject()
+        {
+            if (cookieMode)
+                cookie.Clear(http.Response);
+            return Results.Unauthorized();
+        }
+
+        var hash = InviteTokens.Hash(presented);
 
         var stored = await db.RefreshTokens
             .Include(t => t.Membership).ThenInclude(m => m.User)
@@ -161,23 +188,25 @@ public static class AuthEndpoints
         var now = DateTime.UtcNow;
 
         if (stored is null || stored.RevokedAt is not null || stored.ExpiresAt <= now)
-            return Results.Unauthorized();
+            return Reject();
 
         // a token that was already swapped is being used again: probably copied, so end the whole sign-in.
-        // Within the grace window it is more likely the app sending the same request twice.
+        // Within the grace window it is more likely the app sending the same request twice, and the
+        // cookie is left alone because the first request has already set the new one.
         if (stored.UsedAt is not null)
         {
-            if (now - stored.UsedAt.Value > refreshTokens.ReuseGrace)
-                await refreshTokens.RevokeFamilyAsync(stored.FamilyId);
+            if (now - stored.UsedAt.Value <= refreshTokens.ReuseGrace)
+                return Results.Unauthorized();
 
-            return Results.Unauthorized();
+            await refreshTokens.RevokeFamilyAsync(stored.FamilyId);
+            return Reject();
         }
 
         var membership = stored.Membership;
         if (!membership.IsActive)
         {
             await refreshTokens.RevokeFamilyAsync(stored.FamilyId);
-            return Results.Unauthorized();
+            return Reject();
         }
 
         // two requests with the same token at the same moment: only one of them wins
@@ -185,30 +214,43 @@ public static class AuthEndpoints
             return Results.Unauthorized();
 
         var refresh = await refreshTokens.IssueAsync(membership.Id, stored.FamilyId);
-        return Results.Ok(ToResponse(membership.User, membership, tokens.CreateToken(membership.User, membership), refresh));
+        return SignedIn(
+            http, cookie, membership.User, membership, tokens.CreateToken(membership.User, membership), refresh, cookieMode);
     }
 
     // ends the sign-in that this refresh token belongs to. Always 204, so it reveals nothing about tokens.
     private static async Task<IResult> Logout(
         RefreshTokenRequest request,
+        HttpContext http,
         AppDbContext db,
-        RefreshTokenService refreshTokens)
+        RefreshTokenService refreshTokens,
+        RefreshCookie cookie)
     {
-        var hash = InviteTokens.Hash(request.RefreshToken.Trim());
+        var cookieValue = cookie.Read(http.Request);
+        var presented = string.IsNullOrWhiteSpace(request.RefreshToken) ? cookieValue : request.RefreshToken.Trim();
 
-        var stored = await db.RefreshTokens.AsNoTracking().FirstOrDefaultAsync(t => t.TokenHash == hash);
-        if (stored is not null)
-            await refreshTokens.RevokeFamilyAsync(stored.FamilyId);
+        if (!string.IsNullOrEmpty(presented))
+        {
+            var hash = InviteTokens.Hash(presented);
+            var stored = await db.RefreshTokens.AsNoTracking().FirstOrDefaultAsync(t => t.TokenHash == hash);
+            if (stored is not null)
+                await refreshTokens.RevokeFamilyAsync(stored.FamilyId);
+        }
+
+        if (cookieValue is not null || cookie.IsRequested(http.Request))
+            cookie.Clear(http.Response);
 
         return Results.NoContent();
     }
 
     private static async Task<IResult> SwitchCompany(
         SwitchCompanyRequest request,
+        HttpContext http,
         ClaimsPrincipal principal,
         AppDbContext db,
         ITokenService tokens,
-        RefreshTokenService refreshTokens)
+        RefreshTokenService refreshTokens,
+        RefreshCookie cookie)
     {
         if (!int.TryParse(principal.FindFirstValue("sub"), out var userId))
             return Results.Unauthorized();
@@ -221,10 +263,11 @@ public static class AuthEndpoints
         if (membership is null)
             return Results.Forbid();
 
-        // end the sign-in of the refresh token the app sends, but only if it is this user's
-        if (!string.IsNullOrWhiteSpace(request.RefreshToken))
+        // end the sign-in of the refresh token the app sends (or the cookie holds), but only if it is this user's
+        var oldToken = string.IsNullOrWhiteSpace(request.RefreshToken) ? cookie.Read(http.Request) : request.RefreshToken.Trim();
+        if (!string.IsNullOrEmpty(oldToken))
         {
-            var oldHash = InviteTokens.Hash(request.RefreshToken.Trim());
+            var oldHash = InviteTokens.Hash(oldToken);
             var old = await db.RefreshTokens
                 .AsNoTracking()
                 .FirstOrDefaultAsync(t => t.TokenHash == oldHash && t.Membership.UserId == userId);
@@ -234,7 +277,7 @@ public static class AuthEndpoints
         }
 
         var refresh = await refreshTokens.IssueAsync(membership.Id);
-        return Results.Ok(ToResponse(membership.User, membership, tokens.CreateToken(membership.User, membership), refresh));
+        return SignedIn(http, cookie, membership.User, membership, tokens.CreateToken(membership.User, membership), refresh);
     }
 
     private static IResult Me(ClaimsPrincipal principal) =>
@@ -248,7 +291,25 @@ public static class AuthEndpoints
             isOwner = principal.FindFirstValue("isOwner")
         });
 
-    private static AuthResponse ToResponse(User user, Membership membership, TokenResult token, IssuedRefreshToken refresh) =>
-        new(token.Token, token.ExpiresAt, user.Id, user.FullName, user.Email, membership.Role, membership.CompanyId,
-            refresh.Token, refresh.ExpiresAt);
+    // The response for every sign-in. In cookie mode the refresh token goes into the httpOnly cookie
+    // and is left out of the body; otherwise it is in the body.
+    private static IResult SignedIn(
+        HttpContext http,
+        RefreshCookie cookie,
+        User user,
+        Membership membership,
+        TokenResult token,
+        IssuedRefreshToken refresh,
+        bool? cookieMode = null)
+    {
+        if (cookieMode ?? cookie.IsRequested(http.Request))
+        {
+            cookie.Set(http.Response, refresh);
+            refresh = refresh with { Token = string.Empty };
+        }
+
+        return Results.Ok(new AuthResponse(
+            token.Token, token.ExpiresAt, user.Id, user.FullName, user.Email, membership.Role, membership.CompanyId,
+            refresh.Token, refresh.ExpiresAt));
+    }
 }

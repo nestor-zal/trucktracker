@@ -2,4 +2,5 @@ using System.ComponentModel.DataAnnotations;
 
 namespace TruckTracker.Shared.Dtos.Auth;
 
-public record RefreshTokenRequest([Required, MaxLength(200)] string RefreshToken);
+// the token is in the body for the mobile app; the web app leaves it out and the cookie carries it
+public record RefreshTokenRequest([MaxLength(200)] string? RefreshToken = null);

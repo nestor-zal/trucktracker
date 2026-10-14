@@ -23,6 +23,9 @@ internal static class TestEnvironment
         // No grace window, so using a refresh token twice is always treated as reuse.
         Set("Jwt__RefreshReuseGraceSeconds", "0");
 
+        // the test client talks plain http, and a Secure cookie would never be sent back
+        Set("Auth__SecureRefreshCookie", "false");
+
         // all tests share one IP address, so the per-IP limit is switched off. The per-email login limit
         // stays at its default (10 attempts), and AuthHardeningTests checks it.
         Set("RateLimiting__AuthRequestsPerMinute", "100000");

@@ -1,0 +1,93 @@
+@import 'tailwindcss';
+@import '@fontsource/barlow/400.css';
+@import '@fontsource/barlow/500.css';
+@import '@fontsource/barlow/600.css';
+@import '@fontsource/barlow-condensed/500.css';
+@import '@fontsource/barlow-condensed/600.css';
+@import '@fontsource/barlow-condensed/700.css';
+@import 'leaflet/dist/leaflet.css';
+
+@theme {
+  --font-sans: 'Barlow', system-ui, sans-serif;
+  --font-display: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
+
+  --color-asphalt: #1e2225;
+  --color-asphalt-soft: #2c3236;
+  --color-paint: #f2b705;
+  --color-concrete: #ecebe5;
+  --color-sheet: #fbfaf6;
+  --color-line: #d6d3c9;
+  --color-muted: #66706f;
+  --color-go: #2c7a58;
+  --color-stop: #b93f28;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-concrete);
+  color: var(--color-asphalt);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-paint);
+  outline-offset: 2px;
+}
+
+/* Truck markers on the map: a licence plate with a small pointer. */
+.plate {
+  position: relative;
+  display: inline-block;
+  transform: translate(-50%, calc(-100% - 8px));
+  padding: 2px 8px 1px;
+  border: 2px solid var(--color-asphalt);
+  border-radius: 5px;
+  background: var(--color-sheet);
+  color: var(--color-asphalt);
+  font: 700 15px/1.15 var(--font-display);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 var(--color-asphalt);
+}
+.plate::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  width: 8px;
+  height: 8px;
+  background: inherit;
+  border-right: 2px solid var(--color-asphalt);
+  border-bottom: 2px solid var(--color-asphalt);
+  transform: translateX(-50%) rotate(45deg);
+}
+.plate[data-moving='true'] {
+  background: var(--color-paint);
+}
+.plate[data-stale='true'] {
+  background: var(--color-concrete);
+  color: var(--color-muted);
+  border-style: dashed;
+}
+.plate[data-selected='true'] {
+  outline: 3px solid var(--color-paint);
+  outline-offset: 2px;
+  z-index: 10;
+}
+.leaflet-div-icon {
+  background: none;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leaflet-fade-anim .leaflet-tile,
+  .leaflet-zoom-anim .leaflet-zoom-animated {
+    transition: none !important;
+  }
+}

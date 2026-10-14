@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -160,6 +161,64 @@ public class RefreshTokenTests
 
         await (await Refresh(owner.Client, owner.RefreshToken)).ShouldBe(HttpStatusCode.Unauthorized);
         await (await Refresh(owner.Client, switched.RefreshToken)).ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Cookie_mode_sets_an_httponly_strict_cookie_and_keeps_the_token_out_of_the_body()
+    {
+        var client = await TestApi.NewClientAsync();
+        var email = $"cookie-{TestApi.Unique()}@example.com";
+
+        var response = await CookieMode(client, "/auth/register", new RegisterRequest("Co", "Name", email, TestApi.Password));
+        await response.ShouldBe(HttpStatusCode.OK);
+
+        var setCookie = string.Join("; ", response.Headers.GetValues("Set-Cookie")).ToLowerInvariant();
+        Assert.Contains("tt_refresh=", setCookie);
+        Assert.Contains("httponly", setCookie);
+        Assert.Contains("samesite=strict", setCookie);
+
+        var auth = await response.ReadAsync<AuthResponse>();
+        Assert.Equal(string.Empty, auth.RefreshToken);
+        Assert.False(string.IsNullOrEmpty(auth.Token));
+    }
+
+    [Fact]
+    public async Task Refresh_works_from_the_cookie_alone_and_rotates_it()
+    {
+        var client = await TestApi.NewClientAsync();
+        var email = $"cookie-{TestApi.Unique()}@example.com";
+        await (await CookieMode(client, "/auth/register", new RegisterRequest("Co", "Name", email, TestApi.Password)))
+            .ShouldBe(HttpStatusCode.OK);
+
+        // no token in the body: the cookie jar of the client sends the cookie
+        var first = await CookieMode(client, "/auth/refresh", new RefreshTokenRequest());
+        await first.ShouldBe(HttpStatusCode.OK);
+        Assert.Contains("tt_refresh=", string.Join("; ", first.Headers.GetValues("Set-Cookie")));
+        Assert.Equal(string.Empty, (await first.ReadAsync<AuthResponse>()).RefreshToken);
+
+        // the rotated cookie works again
+        await (await CookieMode(client, "/auth/refresh", new RefreshTokenRequest())).ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Logout_in_cookie_mode_revokes_the_token_and_clears_the_cookie()
+    {
+        var client = await TestApi.NewClientAsync();
+        var email = $"cookie-{TestApi.Unique()}@example.com";
+        await (await CookieMode(client, "/auth/register", new RegisterRequest("Co", "Name", email, TestApi.Password)))
+            .ShouldBe(HttpStatusCode.OK);
+
+        await (await CookieMode(client, "/auth/logout", new RefreshTokenRequest())).ShouldBe(HttpStatusCode.NoContent);
+
+        // the cookie is gone, so there is no token at all
+        await (await CookieMode(client, "/auth/refresh", new RefreshTokenRequest())).ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    private static Task<HttpResponseMessage> CookieMode<T>(HttpClient client, string url, T body)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(body, options: Json.Options) };
+        request.Headers.Add("X-Auth-Mode", "cookie");
+        return client.SendAsync(request);
     }
 
     private static async Task<(HttpClient Client, AuthResponse Auth)> RegisterAsync()

@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using TruckTracker.API.Email;
 using TruckTracker.API.Security;
+using TruckTracker.Core.Email;
 using TruckTracker.Core.Entities;
 using TruckTracker.Data;
 using TruckTracker.Shared.Dtos.Users;
@@ -35,7 +37,13 @@ public static class UserEndpoints
         return Results.Ok(members.Select(ToResponse));
     }
 
-    private static async Task<IResult> Create(CreateUserRequest request, ClaimsPrincipal principal, AppDbContext db)
+    private static async Task<IResult> Create(
+        CreateUserRequest request,
+        ClaimsPrincipal principal,
+        AppDbContext db,
+        IEmailSender emailSender,
+        IConfiguration configuration,
+        ILogger<Program> logger)
     {
         var companyId = principal.GetCompanyId();
         var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
@@ -72,6 +80,24 @@ public static class UserEndpoints
         catch (DbUpdateException)
         {
             return Results.Conflict(new { error = "Email is already registered." });
+        }
+
+        // the invite is already saved; if the email fails the admin can still share the token from the response
+        try
+        {
+            var companyName = await db.Companies
+                .Where(c => c.Id == companyId)
+                .Select(c => c.Name)
+                .FirstAsync();
+            var baseUrl = (configuration["App:BaseUrl"] ?? "http://localhost:5173").TrimEnd('/');
+            var link = $"{baseUrl}/accept-invite?token={Uri.EscapeDataString(token)}";
+
+            await emailSender.SendAsync(InviteEmail.Build(
+                user.Email, user.FullName, principal.Identity?.Name ?? "Your administrator", companyName, link, expiresAt));
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not send the invite email for membership {MembershipId}", membership.Id);
         }
 
         return Results.Created(

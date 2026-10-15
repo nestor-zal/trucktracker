@@ -5,8 +5,10 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using TruckTracker.API.Email;
 using TruckTracker.API.Endpoints;
 using TruckTracker.API.Security;
+using TruckTracker.Core.Email;
 using TruckTracker.Core.Security;
 using TruckTracker.Data;
 using TruckTracker.Data.Security;
@@ -34,6 +36,20 @@ builder.Services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
 builder.Services.AddSingleton<ITokenService, JwtTokenService>();
 builder.Services.AddScoped<RefreshTokenService>();
 builder.Services.AddSingleton<RefreshCookie>();
+
+// Email: "Ses" sends through Amazon SES; anything else prints to the log (development and tests only)
+if (string.Equals(builder.Configuration["Email:Provider"], "Ses", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddSingleton<IEmailSender, SesEmailSender>();
+}
+else if (builder.Environment.IsProduction())
+{
+    throw new InvalidOperationException("Email:Provider must be \"Ses\" in Production.");
+}
+else
+{
+    builder.Services.AddSingleton<IEmailSender, ConsoleEmailSender>();
+}
 
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("Jwt:Key is not configured.");

@@ -26,6 +26,9 @@ internal static class TestEnvironment
         // the test client talks plain http, and a Secure cookie would never be sent back
         Set("Auth__SecureRefreshCookie", "false");
 
+        // no wait between two confirmation emails to the same address
+        Set("Auth__VerificationResendSeconds", "0");
+
         // all tests share one IP address, so the per-IP limit is switched off. The per-email login limit
         // stays at its default (10 attempts), and AuthHardeningTests checks it.
         Set("RateLimiting__AuthRequestsPerMinute", "100000");

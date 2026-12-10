@@ -40,6 +40,14 @@ export default function Shell({ user }: { user: User }) {
           <NavLink to="/deliveries" className={link}>
             Deliveries
           </NavLink>
+          <NavLink to="/trucks" className={link}>
+            Trucks
+          </NavLink>
+          {user.role === 'Admin' && (
+            <NavLink to="/team" className={link}>
+              Team
+            </NavLink>
+          )}
         </nav>
         <div className="ml-auto flex items-center gap-3 pb-2 text-sm text-sheet/80">
           <span className="hidden sm:inline">

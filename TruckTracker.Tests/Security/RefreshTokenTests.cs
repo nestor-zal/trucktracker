@@ -169,7 +169,9 @@ public class RefreshTokenTests
         var client = await TestApi.NewClientAsync();
         var email = $"cookie-{TestApi.Unique()}@example.com";
 
-        var response = await CookieMode(client, "/auth/register", new RegisterRequest("Co", "Name", email, TestApi.Password));
+        await RegisterAndConfirmAsync(client, email);
+
+        var response = await CookieMode(client, "/auth/login", new LoginRequest(email, TestApi.Password));
         await response.ShouldBe(HttpStatusCode.OK);
 
         var setCookie = string.Join("; ", response.Headers.GetValues("Set-Cookie")).ToLowerInvariant();
@@ -187,7 +189,8 @@ public class RefreshTokenTests
     {
         var client = await TestApi.NewClientAsync();
         var email = $"cookie-{TestApi.Unique()}@example.com";
-        await (await CookieMode(client, "/auth/register", new RegisterRequest("Co", "Name", email, TestApi.Password)))
+        await RegisterAndConfirmAsync(client, email);
+        await (await CookieMode(client, "/auth/login", new LoginRequest(email, TestApi.Password)))
             .ShouldBe(HttpStatusCode.OK);
 
         // no token in the body: the cookie jar of the client sends the cookie
@@ -205,13 +208,21 @@ public class RefreshTokenTests
     {
         var client = await TestApi.NewClientAsync();
         var email = $"cookie-{TestApi.Unique()}@example.com";
-        await (await CookieMode(client, "/auth/register", new RegisterRequest("Co", "Name", email, TestApi.Password)))
+        await RegisterAndConfirmAsync(client, email);
+        await (await CookieMode(client, "/auth/login", new LoginRequest(email, TestApi.Password)))
             .ShouldBe(HttpStatusCode.OK);
 
         await (await CookieMode(client, "/auth/logout", new RefreshTokenRequest())).ShouldBe(HttpStatusCode.NoContent);
 
         // the cookie is gone, so there is no token at all
         await (await CookieMode(client, "/auth/refresh", new RefreshTokenRequest())).ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    private static async Task RegisterAndConfirmAsync(HttpClient client, string email)
+    {
+        await (await client.PostJsonAsync("/auth/register", new RegisterRequest("Co", "Name", email, TestApi.Password)))
+            .ShouldBe(HttpStatusCode.Accepted);
+        await TestApi.ConfirmEmailAsync(client, email);
     }
 
     private static Task<HttpResponseMessage> CookieMode<T>(HttpClient client, string url, T body)
@@ -226,7 +237,9 @@ public class RefreshTokenTests
         var client = await TestApi.NewClientAsync();
         var email = $"refresh-{TestApi.Unique()}@example.com";
 
-        var response = await client.PostJsonAsync("/auth/register", new RegisterRequest("Co", "Name", email, TestApi.Password));
+        await RegisterAndConfirmAsync(client, email);
+
+        var response = await client.PostJsonAsync("/auth/login", new LoginRequest(email, TestApi.Password));
         await response.ShouldBe(HttpStatusCode.OK);
 
         return (client, await response.ReadAsync<AuthResponse>());

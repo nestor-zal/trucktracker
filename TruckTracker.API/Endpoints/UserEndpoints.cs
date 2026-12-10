@@ -49,8 +49,8 @@ public static class UserEndpoints
         var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
         var name = (request.FullName ?? string.Empty).Trim();
 
-        if (name.Length == 0 || !email.Contains('@') || !Enum.IsDefined(request.Role))
-            return Results.BadRequest(new { error = "Full name, a valid email and a valid role are required." });
+        if (!email.Contains('@') || !Enum.IsDefined(request.Role))
+            return Results.BadRequest(new { error = "A valid email and a valid role are required." });
 
         // only the owner can create other Admins
         if (request.Role == UserRole.Admin && !principal.IsOwner())
@@ -66,6 +66,8 @@ public static class UserEndpoints
         {
             FullName = name,
             Email = email,
+            Phone = Clean(request.Phone),
+            LicenseNumber = request.Role == UserRole.Driver ? Clean(request.LicenseNumber) : null,
             InviteTokenHash = InviteTokens.Hash(token),
             InviteExpiresAt = expiresAt
         };
@@ -93,7 +95,7 @@ public static class UserEndpoints
             var link = $"{baseUrl}/accept-invite?token={Uri.EscapeDataString(token)}";
 
             await emailSender.SendAsync(InviteEmail.Build(
-                user.Email, user.FullName, principal.Identity?.Name ?? "Your administrator", companyName, link, expiresAt));
+                user.Email, user.FullName.Length > 0 ? user.FullName : "there", principal.Identity?.Name ?? "Your administrator", companyName, link, expiresAt));
         }
         catch (Exception ex)
         {
@@ -224,7 +226,10 @@ public static class UserEndpoints
         return Results.NoContent();
     }
 
+    private static string? Clean(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     private static UserResponse ToResponse(Membership m) =>
         new(m.Id, m.UserId, m.User.FullName, m.User.Email, m.Role, m.IsOwner,
-            m.User.PasswordHash.Length == 0, m.IsActive);
+            m.User.PasswordHash.Length == 0, m.IsActive, m.User.Phone, m.User.LicenseNumber);
 }

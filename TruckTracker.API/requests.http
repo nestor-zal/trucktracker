@@ -404,7 +404,7 @@ Content-Type: application/json
   "password": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
 
-### Register with a 100-character passphrase (200)
+### Register with a 100-character passphrase (202)
 POST {{host}}/auth/register
 Content-Type: application/json
 
@@ -493,3 +493,22 @@ POST {{host}}/auth/refresh
 Content-Type: application/json
 
 { "refreshToken": "" }
+
+#####
+##### Email verification
+#####
+### Verify with an unknown token (400)
+POST {{host}}/auth/verify-email
+Content-Type: application/json
+
+{
+  "token": "not-a-real-token"
+}
+
+### Resend for an unknown email (202, looks the same as a real one)
+POST {{host}}/auth/resend-verification
+Content-Type: application/json
+
+{
+  "email": "nobody@example.com"
+}

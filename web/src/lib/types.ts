@@ -45,6 +45,15 @@ export interface TruckLocation {
   deliveryStatus: DeliveryStatus | null
 }
 
+export interface TrailPoint {
+  latitude: number
+  longitude: number
+  speedKph: number | null
+  headingDeg: number | null
+  recordedAt: string
+  deliveryId: number | null
+}
+
 export interface Delivery {
   id: number
   reference: string | null
@@ -62,4 +71,58 @@ export interface Delivery {
   createdAt: string
   pickedUpAt: string | null
   deliveredAt: string | null
+  distanceKm: number | null
+  arrivalLatitude: number | null
+  arrivalLongitude: number | null
+}
+
+export type TruckStatus = 'Available' | 'InUse' | 'Maintenance' | 'OutOfService'
+
+export const TRUCK_STATUSES: TruckStatus[] = ['Available', 'InUse', 'Maintenance', 'OutOfService']
+
+export interface Truck {
+  id: number
+  plateNumber: string
+  vin: string | null
+  capacityKg: number | null
+  heightCm: number | null
+  lengthCm: number | null
+  widthCm: number | null
+  customFields: Record<string, string>
+  status: TruckStatus
+}
+
+export type TruckInput = Omit<Truck, 'id'>
+
+export interface Assignment {
+  id: number
+  truckId: number
+  plateNumber: string
+  membershipId: number
+  driverName: string
+  isPrimary: boolean
+  startedAt: string
+  endedAt: string | null
+}
+
+export interface Member {
+  membershipId: number
+  userId: number
+  fullName: string
+  email: string
+  role: UserRole
+  isOwner: boolean
+  isPending: boolean
+  isActive: boolean
+  phone: string | null
+  licenseNumber: string | null
+}
+
+export interface Invite {
+  membershipId: number
+  userId: number
+  email: string
+  role: UserRole
+  inviteToken: string
+  expiresAt: string
 }

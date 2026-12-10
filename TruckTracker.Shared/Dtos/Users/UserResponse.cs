@@ -10,4 +10,6 @@ public record UserResponse(
     UserRole Role,
     bool IsOwner,
     bool IsPending,
-    bool IsActive);
+    bool IsActive,
+    string? Phone = null,
+    string? LicenseNumber = null);

@@ -40,20 +40,23 @@ body {
   outline-offset: 2px;
 }
 
-/* Truck markers on the map: a licence plate with a small pointer. */
+/* Truck markers on the map: a licence plate with a small pointer, coloured like the delivery status badge. */
 .plate {
+  --plate-bg: var(--color-sheet);
+  --plate-border: var(--color-asphalt);
+  --plate-text: var(--color-asphalt);
   position: relative;
   display: inline-block;
   transform: translate(-50%, calc(-100% - 8px));
   padding: 2px 8px 1px;
-  border: 2px solid var(--color-asphalt);
+  border: 2px solid var(--plate-border);
   border-radius: 5px;
-  background: var(--color-sheet);
-  color: var(--color-asphalt);
+  background: var(--plate-bg);
+  color: var(--plate-text);
   font: 700 15px/1.15 var(--font-display);
   letter-spacing: 0.04em;
   white-space: nowrap;
-  box-shadow: 0 2px 0 var(--color-asphalt);
+  box-shadow: 0 2px 0 var(--plate-border);
 }
 .plate::after {
   content: '';
@@ -63,21 +66,50 @@ body {
   width: 8px;
   height: 8px;
   background: inherit;
-  border-right: 2px solid var(--color-asphalt);
-  border-bottom: 2px solid var(--color-asphalt);
+  border-right: 2px solid var(--plate-border);
+  border-bottom: 2px solid var(--plate-border);
   transform: translateX(-50%) rotate(45deg);
 }
-.plate[data-moving='true'] {
-  background: var(--color-paint);
+.plate[data-status='None'] {
+  --plate-bg: var(--color-asphalt);
+  --plate-border: var(--color-asphalt);
+  --plate-text: var(--color-sheet);
 }
+.plate[data-status='Pending'] {
+  --plate-bg: var(--color-concrete);
+  --plate-border: var(--color-line);
+}
+.plate[data-status='Assigned'] {
+  --plate-bg: #fff;
+}
+.plate[data-status='PickedUp'] {
+  --plate-bg: color-mix(in srgb, var(--color-paint) 30%, var(--color-sheet));
+  --plate-border: var(--color-paint);
+}
+.plate[data-status='InTransit'] {
+  --plate-bg: var(--color-paint);
+}
+.plate[data-status='Delivered'] {
+  --plate-bg: color-mix(in srgb, var(--color-go) 30%, var(--color-sheet));
+  --plate-border: var(--color-go);
+  --plate-text: var(--color-go);
+}
+.plate[data-status='Failed'] {
+  --plate-bg: color-mix(in srgb, var(--color-stop) 30%, var(--color-sheet));
+  --plate-border: var(--color-stop);
+  --plate-text: var(--color-stop);
+}
+.plate[data-status='Cancelled'] {
+  --plate-bg: var(--color-concrete);
+  --plate-border: var(--color-line);
+  --plate-text: var(--color-muted);
+}
+/* no recent position: same colours, dashed border */
 .plate[data-stale='true'] {
-  background: var(--color-concrete);
-  color: var(--color-muted);
   border-style: dashed;
 }
 .plate[data-selected='true'] {
-  outline: 3px solid var(--color-paint);
-  outline-offset: 2px;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--color-asphalt);
   z-index: 10;
 }
 .leaflet-div-icon {

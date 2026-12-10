@@ -19,6 +19,9 @@ public static class AuthEndpoints
         group.MapPost("/register", Register).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
         group.MapPost("/login", Login).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
         group.MapPost("/accept-invite", AcceptInvite).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
+        group.MapPost("/invite-info", InviteInfo).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
+        group.MapPost("/verify-email", VerifyEmail).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
+        group.MapPost("/resend-verification", ResendVerification).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Auth);
 
         // the refresh token is the credential here, so these work after the access token has expired
         group.MapPost("/refresh", Refresh).AllowAnonymous().RequireRateLimiting(RateLimitPolicies.Refresh);
@@ -28,14 +31,12 @@ public static class AuthEndpoints
         group.MapGet("/me", Me).RequireAuthorization();
     }
 
+    // creates the company and its owner, but does not sign anyone in: the new user has to open the emailed link first
     private static async Task<IResult> Register(
         RegisterRequest request,
-        HttpContext http,
         AppDbContext db,
         IPasswordHasher hasher,
-        ITokenService tokens,
-        RefreshTokenService refreshTokens,
-        RefreshCookie cookie)
+        EmailVerificationService verification)
     {
         var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
 
@@ -54,8 +55,10 @@ public static class AuthEndpoints
         {
             FullName = request.FullName.Trim(),
             Email = email,
-            PasswordHash = hasher.Hash(request.Password)
+            PasswordHash = hasher.Hash(request.Password),
+            EmailVerified = verification.AutoVerify
         };
+        var verificationToken = user.EmailVerified ? null : verification.Prepare(user, DateTime.UtcNow);
         var company = new Company { Name = request.CompanyName.Trim() };
         var membership = new Membership { User = user, Company = company, Role = UserRole.Admin, IsOwner = true };
 
@@ -70,8 +73,10 @@ public static class AuthEndpoints
             return Results.Conflict(new { error = "Email is already registered." });
         }
 
-        var refresh = await refreshTokens.IssueAsync(membership.Id);
-        return SignedIn(http, cookie, user, membership, tokens.CreateToken(user, membership), refresh);
+        if (verificationToken is not null)
+            await verification.SendAsync(user, verificationToken);
+
+        return Results.Accepted(value: new { email, verificationRequired = verificationToken is not null });
     }
 
     private static async Task<IResult> Login(
@@ -107,6 +112,14 @@ public static class AuthEndpoints
         if (!hasher.Verify(password, user.PasswordHash))
             return Results.Unauthorized();
 
+        // the password is right, so it is safe to say why the sign-in is refused
+        if (!user.EmailVerified)
+        {
+            return Results.Json(
+                new { error = "Confirm your email before signing in.", code = "email_not_verified" },
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
         // only active memberships can log in
         var membership = user.Memberships.Where(m => m.IsActive).OrderBy(m => m.Id).FirstOrDefault();
         if (membership is null)
@@ -140,14 +153,101 @@ public static class AuthEndpoints
         if (user is null || user.InviteExpiresAt is null || user.InviteExpiresAt < DateTime.UtcNow)
             return Results.BadRequest(new { error = "Invite is invalid or expired." });
 
+        // the admin may have left details empty so the new person fills in their own
+        var role = user.Memberships.OrderBy(m => m.Id).First().Role;
+        var givenName = request.FullName?.Trim() ?? string.Empty;
+        var givenPhone = request.Phone?.Trim() ?? string.Empty;
+        var givenLicense = request.LicenseNumber?.Trim() ?? string.Empty;
+
+        if (givenName.Length > 0) user.FullName = givenName;
+        if (givenPhone.Length > 0) user.Phone = givenPhone;
+        if (role == UserRole.Driver && givenLicense.Length > 0) user.LicenseNumber = givenLicense;
+
+        if (NeedsProfile(user, role))
+            return Results.BadRequest(new { error = role == UserRole.Driver
+                ? "Your full name, phone number and licence number are required."
+                : "Your full name and phone number are required." });
+
         user.PasswordHash = hasher.Hash(request.Password);
         user.InviteTokenHash = null;
         user.InviteExpiresAt = null;
+        user.EmailVerified = true; // the invite link went to this address
+        user.EmailVerificationTokenHash = null;
+        user.EmailVerificationExpiresAt = null;
         await db.SaveChangesAsync();
 
         var membership = user.Memberships.OrderBy(m => m.Id).First();
         var refresh = await refreshTokens.IssueAsync(membership.Id);
         return SignedIn(http, cookie, user, membership, tokens.CreateToken(user, membership), refresh);
+    }
+
+    // lets the accept-invite page greet the person and ask for a name only when the admin did not enter one
+    private static async Task<IResult> InviteInfo(InviteInfoRequest request, AppDbContext db)
+    {
+        var hash = InviteTokens.Hash((request.Token ?? string.Empty).Trim());
+
+        var info = await db.Users
+            .Where(u => u.InviteTokenHash == hash && u.InviteExpiresAt > DateTime.UtcNow)
+            .Select(u => new
+            {
+                u.Email, u.FullName, u.Phone, u.LicenseNumber,
+                Membership = u.Memberships.OrderBy(m => m.Id).Select(m => new { m.Company.Name, m.Role }).First()
+            })
+            .FirstOrDefaultAsync();
+
+        if (info is null)
+            return Results.BadRequest(new { error = "Invite is invalid or expired." });
+
+        var needs = info.FullName.Length == 0 || string.IsNullOrEmpty(info.Phone) ||
+                    (info.Membership.Role == UserRole.Driver && string.IsNullOrEmpty(info.LicenseNumber));
+
+        return Results.Ok(new InviteInfoResponse(
+            info.Email, info.FullName, info.Phone, info.LicenseNumber, info.Membership.Name, info.Membership.Role, needs));
+    }
+
+    private static bool NeedsProfile(User user, UserRole role) =>
+        user.FullName.Length == 0 || string.IsNullOrEmpty(user.Phone) ||
+        (role == UserRole.Driver && string.IsNullOrEmpty(user.LicenseNumber));
+
+    // the link in the confirmation email ends here. A link works once, and only until it expires.
+    private static async Task<IResult> VerifyEmail(VerifyEmailRequest request, AppDbContext db)
+    {
+        var hash = InviteTokens.Hash(request.Token.Trim());
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.EmailVerificationTokenHash == hash);
+        if (user is null || user.EmailVerificationExpiresAt is null || user.EmailVerificationExpiresAt < DateTime.UtcNow)
+            return Results.BadRequest(new { error = "This link is invalid or has expired." });
+
+        user.EmailVerified = true;
+        user.EmailVerificationTokenHash = null;
+        user.EmailVerificationExpiresAt = null;
+        await db.SaveChangesAsync();
+
+        return Results.NoContent();
+    }
+
+    // sends a new confirmation link. The answer is always 202, so it does not reveal which emails are registered.
+    // An older link stops working, and the same address can only be emailed once per cooldown.
+    private static async Task<IResult> ResendVerification(
+        ResendVerificationRequest request,
+        AppDbContext db,
+        EmailVerificationService verification)
+    {
+        var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email);
+        var now = DateTime.UtcNow;
+
+        if (user is not null &&
+            !user.EmailVerified &&
+            !string.IsNullOrEmpty(user.PasswordHash) &&
+            (user.EmailVerificationSentAt is null || now - user.EmailVerificationSentAt.Value >= verification.ResendCooldown))
+        {
+            var token = verification.Prepare(user, now);
+            await db.SaveChangesAsync();
+            await verification.SendAsync(user, token);
+        }
+
+        return Results.Accepted();
     }
 
     // swaps a refresh token for a new access token and a new refresh token (rotation).

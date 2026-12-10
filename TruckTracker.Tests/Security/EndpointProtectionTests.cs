@@ -15,10 +15,13 @@ public class EndpointProtectionTests
     private static readonly string[] ExpectedAnonymous =
     [
         "POST /auth/accept-invite",
+        "POST /auth/invite-info",
         "POST /auth/login",
         "POST /auth/logout",
         "POST /auth/refresh",
-        "POST /auth/register"
+        "POST /auth/register",
+        "POST /auth/resend-verification",
+        "POST /auth/verify-email"
     ];
 
     [Fact]

@@ -5,7 +5,6 @@ using TruckTracker.Core.Email;
 namespace TruckTracker.API.Email;
 
 // Sends through Amazon SES. Credentials and region come from the standard AWS environment variables
-// (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION), never from appsettings or the repo.
 // Settings: Email:From (required, on the verified SES domain), Email:ReplyTo, Email:ConfigurationSet.
 public sealed class SesEmailSender : IEmailSender, IDisposable
 {

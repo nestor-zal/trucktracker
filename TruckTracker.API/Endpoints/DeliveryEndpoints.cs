@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using TruckTracker.API.Locations;
 using TruckTracker.API.Security;
 using TruckTracker.Core.Entities;
 using TruckTracker.Data;
@@ -189,6 +190,25 @@ public static class DeliveryEndpoints
         {
             delivery.DeliveredAt = now;
             delivery.PickedUpAt ??= now;
+
+            // sum the straight lines between the recorded positions and remember where the truck ended up
+            var track = await db.LocationPings
+                .AsNoTracking()
+                .Where(l => l.DeliveryId == delivery.Id)
+                .OrderBy(l => l.RecordedAt)
+                .Select(l => new { l.Latitude, l.Longitude })
+                .ToListAsync();
+
+            if (track.Count > 0)
+            {
+                var km = 0.0;
+                for (var i = 1; i < track.Count; i++)
+                    km += Geo.DistanceKm(track[i - 1].Latitude, track[i - 1].Longitude, track[i].Latitude, track[i].Longitude);
+
+                delivery.DistanceKm = Math.Round(km, 1);
+                delivery.ArrivalLatitude = track[^1].Latitude;
+                delivery.ArrivalLongitude = track[^1].Longitude;
+            }
         }
 
         await db.SaveChangesAsync();
@@ -248,5 +268,5 @@ public static class DeliveryEndpoints
         new(d.Id, d.Reference, d.PickupAddress, d.DropoffAddress, d.PickupAt, d.DropoffAt,
             d.Notes, d.WeightKg, d.Status, d.TruckId, d.Truck?.PlateNumber,
             d.DriverMembershipId, d.DriverMembership?.User.FullName,
-            d.CreatedAt, d.PickedUpAt, d.DeliveredAt);
+            d.CreatedAt, d.PickedUpAt, d.DeliveredAt, d.DistanceKm, d.ArrivalLatitude, d.ArrivalLongitude);
 }

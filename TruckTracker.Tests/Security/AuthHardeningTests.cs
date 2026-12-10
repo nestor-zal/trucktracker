@@ -52,7 +52,8 @@ public class AuthHardeningTests
         var password = new string('a', 100);
 
         await (await client.PostJsonAsync("/auth/register", new RegisterRequest("Co", "Name", email, password)))
-            .ShouldBe(HttpStatusCode.OK);
+            .ShouldBe(HttpStatusCode.Accepted);
+        await TestApi.ConfirmEmailAsync(client, email);
 
         // only the last character differs, plain BCrypt would accept this
         var wrong = new string('a', 99) + "b";

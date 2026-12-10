@@ -17,6 +17,11 @@ public class Delivery
     public DateTime? PickedUpAt { get; set; }
     public DateTime? DeliveredAt { get; set; }
 
+    // arrival summary, filled in when the delivery is delivered; it stays after the detailed GPS trail is deleted
+    public double? DistanceKm { get; set; }
+    public double? ArrivalLatitude { get; set; }
+    public double? ArrivalLongitude { get; set; }
+
     public int CompanyId { get; set; }
     public Company Company { get; set; } = null!;
 

@@ -14,6 +14,7 @@ type State =
 interface Session {
   state: State
   signIn: (email: string, password: string) => Promise<void>
+  acceptInvite: (token: string, password: string, profile?: client.Profile) => Promise<void>
   signOut: () => Promise<void>
   retry: () => void
 }
@@ -50,13 +51,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setState({ status: 'in', user: toUser(auth) })
   }, [queryClient])
 
+  const acceptInvite = useCallback(
+    async (token: string, password: string, profile?: client.Profile) => {
+      const auth = await client.acceptInvite(token, password, profile)
+      queryClient.clear()
+      setState({ status: 'in', user: toUser(auth) })
+    },
+    [queryClient],
+  )
+
   const signOut = useCallback(async () => {
     await client.logout().catch(() => {})
     queryClient.clear()
     setState({ status: 'out' })
   }, [queryClient])
 
-  const value = useMemo(() => ({ state, signIn, signOut, retry: restore }), [state, signIn, signOut, restore])
+  const value = useMemo(() => ({ state, signIn, acceptInvite, signOut, retry: restore }), [state, signIn, acceptInvite, signOut, restore])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

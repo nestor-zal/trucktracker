@@ -50,6 +50,12 @@ namespace TruckTracker.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<double?>("ArrivalLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("ArrivalLongitude")
+                        .HasColumnType("double precision");
+
                     b.Property<int>("CompanyId")
                         .HasColumnType("integer");
 
@@ -58,6 +64,9 @@ namespace TruckTracker.Data.Migrations
 
                     b.Property<DateTime?>("DeliveredAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<double?>("DistanceKm")
+                        .HasColumnType("double precision");
 
                     b.Property<int?>("DriverMembershipId")
                         .HasColumnType("integer");
@@ -387,6 +396,19 @@ namespace TruckTracker.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("EmailVerificationExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("EmailVerificationSentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EmailVerificationTokenHash")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("EmailVerified")
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasColumnType("text");
@@ -397,13 +419,22 @@ namespace TruckTracker.Data.Migrations
                     b.Property<string>("InviteTokenHash")
                         .HasColumnType("text");
 
+                    b.Property<string>("LicenseNumber")
+                        .HasColumnType("text");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Phone")
                         .HasColumnType("text");
 
                     b.HasKey("Id");
 
                     b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.HasIndex("EmailVerificationTokenHash")
                         .IsUnique();
 
                     b.HasIndex("InviteTokenHash")

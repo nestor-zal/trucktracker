@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import L from 'leaflet'
-import { MapContainer, Marker, TileLayer, useMap } from 'react-leaflet'
+import { CircleMarker, MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from 'react-leaflet'
 import { api } from '../lib/api'
-import type { TruckLocation } from '../lib/types'
+import { DELIVERY_STATUSES, type TrailPoint, type TruckLocation } from '../lib/types'
 import { minutesSince, timeAgo } from '../lib/format'
 import StatusBadge from '../components/StatusBadge'
 
@@ -19,7 +19,7 @@ function plateIcon(t: TruckLocation, selected: boolean, stale: boolean) {
   return L.divIcon({
     className: '',
     iconSize: [0, 0],
-    html: `<span class="plate" data-moving="${moving}" data-stale="${stale}" data-selected="${selected}">${escapeHtml(t.plateNumber)}</span>`,
+    html: `<span class="plate" data-status="${t.deliveryStatus ?? 'None'}" data-moving="${moving}" data-stale="${stale}" data-selected="${selected}">${escapeHtml(t.plateNumber)}</span>`,
   })
 }
 
@@ -49,6 +49,37 @@ function FlyTo({ truck }: { truck: TruckLocation | undefined }) {
   return null
 }
 
+// When a truck with a route is selected, zoom out once so the whole route driven so far is visible.
+function FitTrail({ trail, deliveryId }: { trail: [number, number][]; deliveryId: number | null | undefined }) {
+  const map = useMap()
+  const fitted = useRef<number | null>(null)
+  useEffect(() => {
+    if (deliveryId == null || trail.length < 2 || fitted.current === deliveryId) return
+    fitted.current = deliveryId
+    map.fitBounds(L.latLngBounds(trail), { padding: [60, 60], maxZoom: 13 })
+  }, [trail, deliveryId, map])
+  return null
+}
+
+// which colours are on the map right now, using the same badges as the delivery list
+function Legend({ trucks }: { trucks: TruckLocation[] }) {
+  const present = DELIVERY_STATUSES.filter((s) => trucks.some((t) => t.deliveryStatus === s))
+  const idle = trucks.some((t) => t.deliveryStatus == null)
+  if (present.length === 0 && !idle) return null
+  return (
+    <div className="absolute bottom-6 left-3 z-[500] flex flex-wrap gap-1.5 rounded-lg bg-sheet/95 p-2 shadow" aria-label="Plate colours">
+      {present.map((s) => (
+        <StatusBadge key={s} status={s} />
+      ))}
+      {idle && (
+        <span className="inline-block whitespace-nowrap rounded border border-asphalt bg-asphalt px-2 py-0.5 text-sm font-semibold text-sheet">
+          No delivery
+        </span>
+      )}
+    </div>
+  )
+}
+
 export default function Fleet() {
   const { data, error, isPending, dataUpdatedAt } = useQuery({
     queryKey: ['locations'],
@@ -68,9 +99,22 @@ export default function Fleet() {
   const trucks = useMemo(() => data ?? [], [data])
   const selected = trucks.find((t) => t.truckId === selectedId)
 
+  // the route the selected truck has driven on its current delivery
+  const trailQuery = useQuery({
+    queryKey: ['trail', selected?.deliveryId],
+    queryFn: () => api<TrailPoint[]>(`/locations/trail?deliveryId=${selected!.deliveryId}`),
+    enabled: selected?.deliveryId != null,
+    refetchInterval: 10_000,
+  })
+  const trail = useMemo(
+    () => (selected?.deliveryId != null ? (trailQuery.data ?? []).map((p) => [p.latitude, p.longitude] as [number, number]) : []),
+    [selected?.deliveryId, trailQuery.data],
+  )
+
   return (
     <div className="flex h-full flex-col md:flex-row">
       <div className="relative min-h-0 flex-1">
+        <Legend trucks={trucks} />
         <MapContainer center={[39.5, -98.35]} zoom={4} className="h-full w-full" zoomControl>
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -78,6 +122,16 @@ export default function Fleet() {
           />
           <FitOnce trucks={trucks} />
           <FlyTo truck={selected} />
+          <FitTrail trail={trail} deliveryId={selected?.deliveryId} />
+          {trail.length > 1 && (
+            <>
+              <Polyline positions={trail} pathOptions={{ color: '#1e2225', weight: 7, opacity: 0.85 }} />
+              <Polyline positions={trail} pathOptions={{ color: '#f2b705', weight: 4 }} />
+              <CircleMarker center={trail[0]} radius={7} pathOptions={{ color: '#1e2225', fillColor: '#2c7a58', fillOpacity: 1, weight: 2 }}>
+                <Tooltip direction="top">Start of route</Tooltip>
+              </CircleMarker>
+            </>
+          )}
           {trucks.map((t) => (
             <Marker
               key={t.truckId}

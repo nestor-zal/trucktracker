@@ -18,4 +18,7 @@ public record DeliveryResponse(
     string? DriverName,
     DateTime CreatedAt,
     DateTime? PickedUpAt,
-    DateTime? DeliveredAt);
+    DateTime? DeliveredAt,
+    double? DistanceKm = null,
+    double? ArrivalLatitude = null,
+    double? ArrivalLongitude = null);

@@ -43,10 +43,14 @@ public static class TestApi
         var email = $"owner-{id}@example.com";
         var client = await NewClientAsync();
 
-        var response = await client.PostJsonAsync(
+        var registered = await client.PostJsonAsync(
             "/auth/register",
             new RegisterRequest(companyName ?? $"Company {id}", $"Owner {id}", email, Password));
-        await response.ShouldBe(HttpStatusCode.OK, "register");
+        await registered.ShouldBe(HttpStatusCode.Accepted, "register");
+        await ConfirmEmailAsync(client, email);
+
+        var response = await client.PostJsonAsync("/auth/login", new LoginRequest(email, Password));
+        await response.ShouldBe(HttpStatusCode.OK, "login");
 
         var auth = await response.ReadAsync<AuthResponse>();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
@@ -66,13 +70,22 @@ public static class TestApi
         };
     }
 
+    // opens the link of the newest confirmation email that was sent to this address
+    public static async Task ConfirmEmailAsync(HttpClient client, string email)
+    {
+        var message = CapturingEmailSender.Instance.SentTo(email).Last();
+        var response = await client.PostJsonAsync(
+            "/auth/verify-email", new VerifyEmailRequest(CapturingEmailSender.TokenIn(message)));
+        await response.ShouldBe(HttpStatusCode.NoContent, "confirm email");
+    }
+
     // invites someone but does not accept the invite: they can't sign in yet
     public static async Task<InviteResponse> InviteRawAsync(TestUser admin, UserRole role)
     {
         var id = Unique();
         var email = $"{role}-{id}@example.com".ToLowerInvariant();
 
-        var response = await admin.Client.PostJsonAsync("/users", new CreateUserRequest($"{role} {id}", email, role));
+        var response = await admin.Client.PostJsonAsync("/users", new CreateUserRequest($"{role} {id}", email, role, "514-555-0100", "D1234567"));
         await response.ShouldBe(HttpStatusCode.Created, "invite user");
 
         return await response.ReadAsync<InviteResponse>();

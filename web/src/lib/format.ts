@@ -38,3 +38,10 @@ export const STATUS_LABEL: Record<DeliveryStatus, string> = {
   Failed: 'Failed',
   Cancelled: 'Cancelled',
 }
+
+export const TRUCK_STATUS_LABEL: Record<string, string> = {
+  Available: 'Available',
+  InUse: 'In use',
+  Maintenance: 'Maintenance',
+  OutOfService: 'Out of service',
+}

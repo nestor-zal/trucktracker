@@ -23,6 +23,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             entity.HasIndex(u => u.Email).IsUnique();
             entity.HasIndex(u => u.InviteTokenHash).IsUnique();
+            entity.HasIndex(u => u.EmailVerificationTokenHash).IsUnique();
+
+            // the database default only matters once: users that exist when the column is added count as verified.
+            // New users are always saved with an explicit value.
+            entity.Property(u => u.EmailVerified).HasDefaultValue(true).ValueGeneratedNever();
         });
 
         modelBuilder.Entity<Membership>(entity =>

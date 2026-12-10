@@ -482,3 +482,6 @@ $RECYCLE.BIN/
 *.swp
 appsettings.Development.json
 .idea/
+
+# cached road routes for the fleet simulator
+scripts/.route-cache.json

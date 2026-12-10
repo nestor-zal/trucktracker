@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using TruckTracker.API.Email;
 using TruckTracker.API.Endpoints;
+using TruckTracker.API.Locations;
 using TruckTracker.API.Security;
 using TruckTracker.Core.Email;
 using TruckTracker.Core.Security;
@@ -37,6 +38,9 @@ builder.Services.AddSingleton<ITokenService, JwtTokenService>();
 builder.Services.AddScoped<RefreshTokenService>();
 builder.Services.AddSingleton<RefreshCookie>();
 
+builder.Services.AddScoped<EmailVerificationService>();
+builder.Services.AddHostedService<LocationRetentionService>();
+
 // Email: "Ses" sends through Amazon SES; anything else prints to the log (development and tests only)
 if (string.Equals(builder.Configuration["Email:Provider"], "Ses", StringComparison.OrdinalIgnoreCase))
 {
@@ -50,6 +54,10 @@ else
 {
     builder.Services.AddSingleton<IEmailSender, ConsoleEmailSender>();
 }
+
+// development shortcut: new accounts skip the confirmation email. It must never be on in production.
+if (builder.Environment.IsProduction() && builder.Configuration.GetValue<bool>("Auth:AutoVerifyEmails"))
+    throw new InvalidOperationException("Auth:AutoVerifyEmails must not be enabled in Production.");
 
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("Jwt:Key is not configured.");

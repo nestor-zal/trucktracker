@@ -33,6 +33,10 @@ public class TenantIsolationTests
         var assign = await ownerA.Client.PostJsonAsync($"/deliveries/{deliveryA.Id}/assign", new AssignDeliveryRequest(driverA.MembershipId, null));
         await assign.ShouldBe(HttpStatusCode.OK, "assign delivery A");
 
+        // positions are only accepted while the driver is carrying a delivery
+        var pickedUp = await driverA.Client.PostJsonAsync($"/deliveries/{deliveryA.Id}/status", new UpdateDeliveryStatusRequest(DeliveryStatus.PickedUp));
+        await pickedUp.ShouldBe(HttpStatusCode.OK, "pick up delivery A");
+
         var ping = await driverA.Client.PostJsonAsync(
             "/locations",
             new LocationBatchRequest([new LocationPingRequest(45.5, -73.5, DateTime.UtcNow.AddSeconds(-5), null, null, null)]));

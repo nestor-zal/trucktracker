@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using TruckTracker.Core.Email;
 using TruckTracker.Data;
 
 namespace TruckTracker.Tests.Infrastructure;
@@ -19,7 +21,14 @@ public static class ApiHost
     private static async Task<WebApplicationFactory<Program>> Start()
     {
         var factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder => builder.UseEnvironment("Testing"));
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Testing");
+
+                // emails stay in memory, so a test can read the links in them
+                builder.ConfigureTestServices(services =>
+                    services.AddSingleton<IEmailSender>(CapturingEmailSender.Instance));
+            });
 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();

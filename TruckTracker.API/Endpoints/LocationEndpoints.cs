@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using TruckTracker.API.Locations;
 using TruckTracker.API.Security;
 using TruckTracker.Core.Entities;
 using TruckTracker.Data;
@@ -12,6 +13,9 @@ public static class LocationEndpoints
 {
     private const int MaxBatch = 100;
     private const int MaxHistoryRows = 1000;
+    private const int MaxTrailPoints = 1500;
+    // no truck drives this fast: a bigger implied speed between two pings is a GPS jump
+    private const double MaxPlausibleKph = 250;
     private static readonly TimeSpan MaxFuture = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan MaxAge = TimeSpan.FromHours(24);
     private static readonly TimeSpan MaxHistoryRange = TimeSpan.FromDays(7);
@@ -23,6 +27,7 @@ public static class LocationEndpoints
         group.MapPost("/", Post).RequireAuthorization(p => p.RequireRole("Driver"));
         group.MapGet("/latest", Latest).RequireAuthorization(p => p.RequireRole("Admin", "Dispatcher"));
         group.MapGet("/history", History).RequireAuthorization(p => p.RequireRole("Admin", "Dispatcher"));
+        group.MapGet("/trail", Trail).RequireAuthorization(p => p.RequireRole("Admin", "Dispatcher"));
     }
 
     private static async Task<IResult> Post(LocationBatchRequest request, ClaimsPrincipal principal, AppDbContext db)
@@ -60,6 +65,16 @@ public static class LocationEndpoints
             return Results.Conflict(new { error = "You have no active truck assignment." });
         var truckId = activeTruckId.Value;
 
+        // positions are only recorded while the driver is carrying a delivery
+        var deliveryId = await db.Deliveries
+            .Where(d => d.DriverMembershipId == membership.Id &&
+                        (d.Status == DeliveryStatus.PickedUp || d.Status == DeliveryStatus.InTransit))
+            .OrderByDescending(d => d.Id)
+            .Select(d => (int?)d.Id)
+            .FirstOrDefaultAsync();
+        if (deliveryId is null)
+            return Results.Conflict(new { error = "You have no active delivery. Location is only recorded during a delivery." });
+
         // two pings with the same timestamp count once
         var items = pings
             .Select(p => (Ping: p, At: Normalize(p.RecordedAt)))
@@ -79,15 +94,42 @@ public static class LocationEndpoints
         if (fresh.Count == 0)
             return Results.Ok(new { accepted = 0, duplicates = pings.Count });
 
-        // attach the delivery the driver is currently carrying, if any
-        var deliveryId = await db.Deliveries
-            .Where(d => d.DriverMembershipId == membership.Id &&
-                        (d.Status == DeliveryStatus.PickedUp || d.Status == DeliveryStatus.InTransit))
-            .OrderByDescending(d => d.Id)
-            .Select(d => (int?)d.Id)
-            .FirstOrDefaultAsync();
+        // compare each ping with the one before it: drop GPS jumps, and work out the speed when the phone sent none
+        var latest = await db.TruckLocations.FirstOrDefaultAsync(l => l.TruckId == truckId);
+        (double Lat, double Lon, DateTime At)? previous = latest is null
+            ? null
+            : (latest.Latitude, latest.Longitude, latest.RecordedAt);
 
-        foreach (var (ping, at) in fresh)
+        var accepted = new List<(LocationPingRequest Ping, DateTime At, double? Speed)>();
+        var rejected = 0;
+
+        foreach (var (ping, at) in fresh.OrderBy(i => i.At))
+        {
+            var speed = ping.SpeedKph;
+
+            if (previous is { } prev && at > prev.At)
+            {
+                var km = Geo.DistanceKm(prev.Lat, prev.Lon, ping.Latitude, ping.Longitude);
+                var implied = km / (at - prev.At).TotalHours;
+
+                if (km > 0.2 && implied > MaxPlausibleKph)
+                {
+                    rejected++;
+                    continue;
+                }
+
+                speed ??= Math.Round(implied, 1);
+            }
+
+            accepted.Add((ping, at, speed));
+            if (previous is null || at > previous.Value.At)
+                previous = (ping.Latitude, ping.Longitude, at);
+        }
+
+        if (accepted.Count == 0)
+            return Results.Ok(new { accepted = 0, duplicates = pings.Count - fresh.Count, rejected });
+
+        foreach (var (ping, at, speed) in accepted)
         {
             db.LocationPings.Add(new LocationPing
             {
@@ -96,7 +138,7 @@ public static class LocationEndpoints
                 DeliveryId = deliveryId,
                 Latitude = ping.Latitude,
                 Longitude = ping.Longitude,
-                SpeedKph = ping.SpeedKph,
+                SpeedKph = speed,
                 HeadingDeg = ping.HeadingDeg,
                 AccuracyM = ping.AccuracyM,
                 RecordedAt = at,
@@ -105,8 +147,7 @@ public static class LocationEndpoints
         }
 
         // the latest-position row only moves forward, so a late batch can't drag the truck backwards
-        var newest = fresh.MaxBy(i => i.At);
-        var latest = await db.TruckLocations.FirstOrDefaultAsync(l => l.TruckId == truckId);
+        var newest = accepted.MaxBy(i => i.At);
         if (latest is null)
         {
             latest = new TruckLocation { TruckId = truckId };
@@ -119,7 +160,7 @@ public static class LocationEndpoints
             latest.DeliveryId = deliveryId;
             latest.Latitude = newest.Ping.Latitude;
             latest.Longitude = newest.Ping.Longitude;
-            latest.SpeedKph = newest.Ping.SpeedKph;
+            latest.SpeedKph = newest.Speed;
             latest.HeadingDeg = newest.Ping.HeadingDeg;
             latest.AccuracyM = newest.Ping.AccuracyM;
             latest.RecordedAt = newest.At;
@@ -136,7 +177,7 @@ public static class LocationEndpoints
             return Results.Conflict(new { error = "Another upload was in progress. Try again." });
         }
 
-        return Results.Ok(new { accepted = fresh.Count, duplicates = pings.Count - fresh.Count });
+        return Results.Ok(new { accepted = accepted.Count, duplicates = pings.Count - fresh.Count, rejected });
     }
 
     private static async Task<IResult> Latest(ClaimsPrincipal principal, AppDbContext db)
@@ -191,6 +232,35 @@ public static class LocationEndpoints
             .Select(l => new LocationPointResponse(
                 l.Latitude, l.Longitude, l.SpeedKph, l.HeadingDeg, l.RecordedAt, l.DeliveryId))
             .ToListAsync();
+
+        return Results.Ok(points);
+    }
+
+    // the whole route driven so far for one delivery, oldest first. A long delivery has thousands of pings,
+    // so they are thinned evenly (the first and the last always stay) to keep the response small.
+    private static async Task<IResult> Trail(int deliveryId, ClaimsPrincipal principal, AppDbContext db)
+    {
+        var companyId = principal.GetCompanyId();
+
+        if (!await db.Deliveries.AnyAsync(d => d.Id == deliveryId && d.CompanyId == companyId))
+            return Results.NotFound();
+
+        var points = await db.LocationPings
+            .AsNoTracking()
+            .Where(l => l.DeliveryId == deliveryId)
+            .OrderBy(l => l.RecordedAt)
+            .Select(l => new LocationPointResponse(
+                l.Latitude, l.Longitude, l.SpeedKph, l.HeadingDeg, l.RecordedAt, l.DeliveryId))
+            .ToListAsync();
+
+        if (points.Count > MaxTrailPoints)
+        {
+            var step = (int)Math.Ceiling(points.Count / (double)MaxTrailPoints);
+            var last = points[^1];
+            points = points.Where((_, i) => i % step == 0).ToList();
+            if (points[^1] != last)
+                points.Add(last);
+        }
 
         return Results.Ok(points);
     }
